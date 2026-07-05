@@ -1,0 +1,22 @@
+<div id="chatbot-panel" class="chat-panel">
+  <div class="chat-messages" id="chat-messages">
+    {% for m in messages %}
+      <div class="chat-msg {{ m.role }}">
+        {{ m.text }}
+        {% if m.sources %}
+        <div class="chat-sources">
+          {% for src in m.sources %}
+            <a href="#" class="chat-source-chip" data-goto-module="{{ src.module }}" data-goto-anchor="{{ src.id }}">{{ src.label }}</a>
+          {% endfor %}
+        </div>
+        {% endif %}
+      </div>
+    {% empty %}
+      <p class="sr-meta">Posez une question sur ce séjour (symptôme, examen, traitement…).</p>
+    {% endfor %}
+  </div>
+  <form class="chat-input-row" hx-post="{% url 'chatbot:ask' id_sejour %}" hx-target="#chatbot-panel" hx-swap="outerHTML">
+    <input type="text" name="question" placeholder="Poser une question…" autocomplete="off" required>
+    <button type="submit" class="btn btn-primary">Envoyer</button>
+  </form>
+</div>

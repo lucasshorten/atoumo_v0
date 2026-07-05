@@ -1,0 +1,11 @@
+{% for patient, sejour in matches %}
+  <a href="{% url 'dossier:dossier' patient.id_patient sejour.id_sejour overview_id %}" class="search-result">
+    <span class="sr-avatar" style="background: var(--accent);">{{ patient.sexe }}</span>
+    <span>
+      <div class="sr-title">{{ patient.id_patient }}</div>
+      <div class="sr-meta">{{ sejour.specialite|title }}</div>
+    </span>
+  </a>
+{% empty %}
+  <div class="search-empty">Aucun patient trouvé.</div>
+{% endfor %}

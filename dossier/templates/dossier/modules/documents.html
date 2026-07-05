@@ -1,0 +1,11 @@
+<div class="tab-panel">
+  {% for d in documents %}
+    <div class="doc-card" data-anchor="{{ d.id_document }}">
+      <div class="doc-title">{{ d.titre }}</div>
+      <div class="doc-meta">{{ d.type_document }}</div>
+      <div class="doc-excerpt">{{ d.texte_affichage|safe }}</div>
+    </div>
+  {% empty %}
+    <p class="sr-meta">Aucun document pour ce séjour.</p>
+  {% endfor %}
+</div>

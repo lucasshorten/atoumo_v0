@@ -1,0 +1,166 @@
+{% extends "base.html" %}
+{% block title %}{{ patient.id_patient }} — {{ sejour.specialite|title }} — Atoumo{% endblock %}
+{% block body %}
+<div id="dossier-app" hx-boost="true" x-data>
+
+  <div class="topbar" style="background: {{ gradient }};">
+    <div class="topbar-row">
+      <div class="content-search-wrap" x-data="contentSearch()">
+        <span class="icon">🔎</span>
+        <input type="text" placeholder="Rechercher dans le dossier…" x-model="query"
+               @input.debounce.300ms="search()" @focus="open = true" @click.outside="open = false">
+        <div class="scope-toggle">
+          <button type="button" class="scope-btn" :class="scope === 'sejour' ? 'active' : ''" @click="scope='sejour'; search()">Ce séjour</button>
+          <button type="button" class="scope-btn" :class="scope === 'patient' ? 'active' : ''" @click="scope='patient'; search()">Tout le dossier</button>
+        </div>
+        <div class="search-dropdown" x-show="open && query" x-cloak x-html="results"></div>
+      </div>
+
+      <div class="topbar-right">
+        <div class="patient-nav">
+          <a href="{% url 'dossier:cycle_patient' patient.id_patient 'prev' %}" class="patient-nav-btn">◀</a>
+          <div class="topbar-patient">
+            <div class="tp-avatar">{{ patient.sexe }}</div>
+            <div>
+              <div class="tp-id">{{ patient.id_patient }} <span class="tp-meta">· {{ patient.sexe }} · {{ patient.age }} ans</span></div>
+              <div class="tp-motif">{{ sejour.specialite|title }}</div>
+            </div>
+          </div>
+          <a href="{% url 'dossier:cycle_patient' patient.id_patient 'next' %}" class="patient-nav-btn">▶</a>
+        </div>
+        <div class="patient-search-inline" x-data="patientSearch()">
+          <span class="psi-dot" style="background: {{ accent }};"></span>
+          <input type="text" placeholder="Patient (id / spécialité)…" x-model="query"
+                 @input.debounce.300ms="search()" @focus="open = true" @click.outside="open = false">
+          <div class="search-dropdown" x-show="open && query" x-cloak x-html="results"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="sejours-bar">
+    {% for s in all_sejours %}
+      <a href="{% url 'dossier:dossier' patient.id_patient s.id_sejour module_id %}" class="sejour-card {% if s.id_sejour == sejour.id_sejour %}active{% endif %}">
+        <div class="sc-id">{{ s.id_sejour }}</div>
+        <div class="sc-date">{{ s.date_entree|date:"d/m/Y" }} → {{ s.date_sortie|date:"d/m/Y"|default:"en cours" }}</div>
+        <div class="sc-service">{{ s.specialite|title }}</div>
+      </a>
+    {% endfor %}
+  </div>
+
+  <div class="A-layout">
+    <div class="A-main H-main">
+      <div class="nav-rail">
+        <div class="rail-item" :class="$store.dossier.expanded === null ? 'active' : ''" @click="dossierGoto(null)">
+          <span class="ri-icon">🗂️</span><span class="ri-label">Vue d'ensemble</span>
+        </div>
+        {% for tile in modules_tiles %}
+        <div class="rail-item" :class="$store.dossier.expanded === '{{ tile.id }}' ? 'active' : ''" @click="dossierGoto('{{ tile.id }}')">
+          <span class="ri-icon">{{ tile.icon }}</span><span class="ri-label">{{ tile.label }}</span>
+        </div>
+        {% endfor %}
+      </div>
+      <div class="H-content">
+        <div class="bento-grid" :class="$store.dossier.expanded ? 'has-expanded' : ''">
+          {% for tile in modules_tiles %}
+          <div class="bento-tile {% if tile.full_width %}span-2{% endif %}" :class="$store.dossier.expanded === '{{ tile.id }}' ? 'expanded' : ''">
+            <div class="bento-head" @click="dossierGoto($store.dossier.expanded === '{{ tile.id }}' ? null : '{{ tile.id }}')">
+              <span>{{ tile.icon }} {{ tile.label }}</span>
+              <span class="bento-toggle" x-text="$store.dossier.expanded === '{{ tile.id }}' ? '⤢ Réduire' : '⤢ Agrandir'"></span>
+            </div>
+            <div class="bento-body">
+              {% include tile.template_name %}
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+
+    <div class="A-side">
+      <div class="side-tabs">
+        {% for tab in modules_tabs %}
+        <button type="button" class="side-tab" :class="$store.dossier.activeTab === '{{ tab.id }}' ? 'active' : ''" @click="$store.dossier.activeTab = '{{ tab.id }}'">{{ tab.icon }} {{ tab.label }}</button>
+        {% endfor %}
+      </div>
+      <div x-show="$store.dossier.activeTab === 'codage'" x-cloak>
+        {% include "codage/panel.html" %}
+      </div>
+      <div x-show="$store.dossier.activeTab === 'chatbot'" x-cloak>
+        {% include "chatbot/panel.html" %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+document.addEventListener('alpine:init', () => {
+  Alpine.store('dossier', {
+    expanded: {% if expanded_tile %}'{{ expanded_tile }}'{% else %}null{% endif %},
+    activeTab: '{{ active_tab }}',
+  });
+});
+
+function dossierBaseUrl(moduleId) {
+  return `/patients/{{ patient.id_patient }}/sejours/{{ sejour.id_sejour }}/${moduleId}/`;
+}
+
+function dossierGoto(moduleId, anchor) {
+  Alpine.store('dossier').expanded = moduleId;
+  history.pushState({}, '', dossierBaseUrl(moduleId || '{{ overview_id }}'));
+  if (anchor) {
+    setTimeout(() => flashAnchor(anchor), 50);
+  }
+}
+
+function flashAnchor(anchor) {
+  const el = document.querySelector(`[data-anchor="${anchor}"]`);
+  if (!el) return;
+  el.scrollIntoView({ behavior: "smooth", block: "center" });
+  el.classList.add("flash-highlight");
+  setTimeout(() => el.classList.remove("flash-highlight"), 1800);
+}
+
+document.addEventListener('click', function (e) {
+  const el = e.target.closest('[data-goto-module]');
+  if (!el) return;
+  e.preventDefault();
+  dossierGoto(el.dataset.gotoModule, el.dataset.gotoAnchor);
+});
+
+function handleGotoParam() {
+  const params = new URLSearchParams(location.search);
+  const anchor = params.get('goto');
+  if (anchor) {
+    setTimeout(() => flashAnchor(anchor), 80);
+    params.delete('goto');
+    params.delete('module');
+    const clean = location.pathname + (params.toString() ? '?' + params.toString() : '');
+    history.replaceState({}, '', clean);
+  }
+}
+document.addEventListener('DOMContentLoaded', handleGotoParam);
+document.body.addEventListener('htmx:afterSettle', handleGotoParam);
+
+function contentSearch() {
+  return {
+    query: '', open: false, results: '', scope: 'sejour',
+    search() {
+      if (!this.query) { this.results = ''; return; }
+      fetch(`{% url 'dossier:content_search' patient.id_patient sejour.id_sejour %}?q=${encodeURIComponent(this.query)}&scope=${this.scope}`)
+        .then(r => r.text()).then(html => { this.results = html; this.open = true; });
+    }
+  };
+}
+function patientSearch() {
+  return {
+    query: '', open: false, results: '',
+    search() {
+      if (!this.query) { this.results = ''; return; }
+      fetch(`{% url 'dossier:patient_search' %}?q=${encodeURIComponent(this.query)}`)
+        .then(r => r.text()).then(html => { this.results = html; this.open = true; });
+    }
+  };
+}
+</script>
+{% endblock %}

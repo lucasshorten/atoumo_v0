@@ -1,0 +1,36 @@
+{% load dossier_extras %}
+<div class="tab-panel">
+  <h4 style="margin:0 0 6px;font-size:12.5px;color:var(--muted);text-transform:uppercase;">Constantes</h4>
+  <table class="datatable">
+    <thead><tr><th></th><th>Date</th><th>Type</th><th>Valeur</th></tr></thead>
+    <tbody>
+      {% for c in constantes %}
+        <tr>
+          <td><span class="marker-dot" style="background: {{ c|vital_status|status_color }};"></span></td>
+          <td>{{ c.date|date:"d/m/Y H:i" }}</td>
+          <td>{{ c.type_constante|title }}</td>
+          <td>{{ c.valeur }} {{ c.unite }}</td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="4" class="sr-meta">Aucune constante enregistrée.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <h4 style="margin:14px 0 6px;font-size:12.5px;color:var(--muted);text-transform:uppercase;">Biologie</h4>
+  <table class="datatable">
+    <thead><tr><th></th><th>Date</th><th>Analyse</th><th>Valeur</th></tr></thead>
+    <tbody>
+      {% for b in biologie %}
+        <tr>
+          <td><span class="marker-dot" style="background: {{ b|bio_status|status_color }};"></span></td>
+          <td>{{ b.date_prelevement|date:"d/m/Y" }}</td>
+          <td>{{ b.libelle_analyse }}</td>
+          <td>{{ b.valeur_numerique|default:b.valeur_texte }} {{ b.unite }}</td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="4" class="sr-meta">Aucun résultat de biologie.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>

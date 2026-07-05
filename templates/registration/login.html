@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Connexion — Atoumo{% endblock %}
+{% block body %}
+<div style="max-width:360px;margin:80px auto;padding:24px;background:var(--panel);border:1px solid var(--border);border-radius:12px;box-shadow:var(--shadow-md);">
+  <h2 style="margin-bottom:16px;">Connexion</h2>
+  <form method="post">
+    {% csrf_token %}
+    {% if form.errors %}
+      <p style="color:var(--red);font-size:12.5px;">Identifiant ou mot de passe incorrect.</p>
+    {% endif %}
+    <div style="margin-bottom:10px;">
+      <label for="id_username" style="display:block;font-size:12px;color:var(--muted);margin-bottom:4px;">Identifiant</label>
+      {{ form.username }}
+    </div>
+    <div style="margin-bottom:16px;">
+      <label for="id_password" style="display:block;font-size:12px;color:var(--muted);margin-bottom:4px;">Mot de passe</label>
+      {{ form.password }}
+    </div>
+    <input type="hidden" name="next" value="{{ next }}">
+    <button type="submit" class="btn btn-primary" style="width:100%;">Se connecter</button>
+  </form>
+</div>
+<style>
+#id_username, #id_password { width:100%; padding:7px 10px; border:1px solid var(--border); border-radius:6px; font-size:13px; }
+</style>
+{% endblock %}

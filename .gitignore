@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+db.sqlite3
+staticfiles/
+.claude/settings.local.json
+
+# Dossier clinique : voir ADR-0004 (remplacé par de vraies données, jamais commité)
+data/*.parquet

@@ -1,0 +1,18 @@
+<div class="tab-panel">
+  <table class="datatable">
+    <thead><tr><th>Date</th><th>ATC</th><th>Dose</th><th>Voie</th><th>Systématique</th></tr></thead>
+    <tbody>
+      {% for m in medicaments %}
+        <tr data-anchor="{{ m.id_medicament }}">
+          <td>{{ m.date_administration|date:"d/m/Y H:i" }}</td>
+          <td>{{ m.atc }}</td>
+          <td>{{ m.quantite_administree }} {{ m.unite }}</td>
+          <td>{{ m.voie_administration }}</td>
+          <td>{% if m.conditionnelle %}si besoin{% else %}systématique{% endif %}</td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="5" class="sr-meta">Aucun médicament pour ce séjour.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>

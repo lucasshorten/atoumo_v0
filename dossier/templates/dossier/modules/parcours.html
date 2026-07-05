@@ -1,0 +1,29 @@
+{% load dossier_extras %}
+<div class="tab-panel">
+  <div class="path-h">
+    {% for e in parcours %}
+      {% if not forloop.first %}<div class="path-arrow-h">→</div>{% endif %}
+      <div class="path-box" style="background: {{ e.type_evenement|event_color }};" data-anchor="{{ e.id_evenement }}">
+        <div class="pb-icon">{{ e.type_evenement|event_icon }}</div>
+        <div class="pb-title">{{ e.type_evenement }}</div>
+        <div class="pb-date">{{ e.date_evenement|date:"d/m H:i" }}</div>
+      </div>
+    {% empty %}
+      <p class="sr-meta">Aucun événement de parcours pour ce séjour.</p>
+    {% endfor %}
+  </div>
+
+  <table class="datatable">
+    <thead><tr><th>Date</th><th>Type</th><th>Titre</th><th>Lieu</th></tr></thead>
+    <tbody>
+      {% for e in parcours %}
+        <tr data-anchor="{{ e.id_evenement }}">
+          <td>{{ e.date_evenement|date:"d/m/Y H:i" }}</td>
+          <td>{{ e.type_evenement }}</td>
+          <td>{{ e.titre }}</td>
+          <td>{{ e.lieu|default:"—" }}</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>

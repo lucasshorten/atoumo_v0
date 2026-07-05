@@ -1,0 +1,73 @@
+<div id="codage-panel">
+  <section>
+    <h3>Codes validés</h3>
+    {% for v in validated %}
+      <div class="validated-row {% if v.supprime %}removed-row{% endif %}">
+        <div>
+          <span class="code-chip type-{{ v.type_code }}"><span class="code">{{ v.code }}</span> {{ v.libelle }}</span>
+          <div class="lib">{{ v.get_type_code_display }} · noté par {{ v.note_par.get_username }} le {{ v.date|date:"d/m/Y H:i" }}</div>
+        </div>
+        <div class="actions-row">
+          {% if v.supprime %}
+            <form hx-post="{% url 'codage:annuler_retrait' id_sejour v.id %}" hx-target="#codage-panel" hx-swap="outerHTML">
+              <button type="submit" class="btn btn-ghost">Annuler</button>
+            </form>
+          {% else %}
+            <form hx-post="{% url 'codage:retirer' id_sejour v.id %}" hx-target="#codage-panel" hx-swap="outerHTML">
+              <button type="submit" class="btn btn-danger">Retirer</button>
+            </form>
+          {% endif %}
+        </div>
+      </div>
+    {% empty %}
+      <p class="sr-meta">Aucun code validé pour ce séjour.</p>
+    {% endfor %}
+
+    <div x-data="{ open: false }">
+      <button type="button" class="add-code-trigger" @click="open = !open">+ Ajouter un code</button>
+      <form class="add-code-form" x-show="open" x-cloak hx-post="{% url 'codage:ajouter' id_sejour %}" hx-target="#codage-panel" hx-swap="outerHTML">
+        <select name="type_code" class="mini-input">
+          {% for value, label in type_choices %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+        </select>
+        <input type="text" name="code" class="mini-input" placeholder="Code" required>
+        <input type="text" name="libelle" class="mini-input" placeholder="Libellé" required>
+        <button type="submit" class="btn btn-primary">Ajouter</button>
+      </form>
+    </div>
+  </section>
+
+  <section>
+    <h3>Suggestions</h3>
+    {% for row in suggestion_rows %}
+      {% with s=row.s %}
+      <div class="suggestion-card" x-data="{ editing: false }">
+        <div class="row1">
+          <span class="code-line">{{ s.code }}</span>
+          <span class="confidence-badge {% if s.confiance >= 85 %}conf-high{% elif s.confiance >= 65 %}conf-mid{% else %}conf-low{% endif %}">{{ s.confiance }}%</span>
+        </div>
+        <div class="lib">{{ s.libelle }}</div>
+        <a href="#" class="source-link" data-goto-module="{{ row.source.module }}" data-goto-anchor="{{ row.source.anchor }}">📎 {{ row.source.label }}</a>
+        <div class="justification-box">{{ s.justification }}</div>
+
+        <div class="actions-row" x-show="!editing">
+          <form hx-post="{% url 'codage:valider' id_sejour s.id %}" hx-target="#codage-panel" hx-swap="outerHTML">
+            <button type="submit" class="btn btn-primary">Valider</button>
+          </form>
+          <button type="button" class="btn" @click="editing = true">Modifier</button>
+          <form hx-post="{% url 'codage:rejeter' id_sejour s.id %}" hx-target="#codage-panel" hx-swap="outerHTML">
+            <button type="submit" class="btn btn-danger">Rejeter</button>
+          </form>
+        </div>
+
+        <form class="add-code-form" x-show="editing" x-cloak hx-post="{% url 'codage:modifier' id_sejour s.id %}" hx-target="#codage-panel" hx-swap="outerHTML">
+          <input type="text" name="code" class="mini-input" value="{{ s.code }}">
+          <input type="text" name="libelle" class="mini-input" value="{{ s.libelle }}">
+          <button type="submit" class="btn btn-primary">Valider la correction</button>
+        </form>
+      </div>
+      {% endwith %}
+    {% empty %}
+      <p class="sr-meta">Aucune suggestion en attente.</p>
+    {% endfor %}
+  </section>
+</div>

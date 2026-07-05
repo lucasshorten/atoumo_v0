@@ -1,0 +1,5 @@
+# Stockage hybride : parquet pour le dossier clinique, PostgreSQL pour les entrées utilisateur
+
+Le dossier clinique (`Patient`, `Sejour`, `Mouvement`, `Document`, `Biologie`, `Constante`, `Medicament`, `EvenementParcours`) est une donnée source, en lecture seule, que l'utilisateur remplace manuellement par de vrais exports au fur et à mesure (voir [ADR-0001](0001-synthetic-parcours-events-table.md)). Les données produites par l'app (`CodeValide`, `SuggestionCode`) sont mutables par nature (Valider/Rejeter/Modifier).
+
+Décision : le dossier clinique reste dans des fichiers `.parquet`, lus directement (pas d'import dans une base) — remplacer un fichier prend effet sans étape de migration. Seules les données produites par l'utilisateur vivent dans une base PostgreSQL, via de vrais modèles Django. Conséquence : les jointures entre une `SuggestionCode` (Postgres) et sa source (un document ou événement de parcours, en parquet) se font en Python applicatif, pas en SQL — pas de clé étrangère de base à base.

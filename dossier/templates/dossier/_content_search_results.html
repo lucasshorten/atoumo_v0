@@ -1,0 +1,10 @@
+{% for entry in results %}
+  <a href="{% url 'dossier:dossier' entry.id_patient entry.id_sejour entry.module %}?goto={{ entry.source_id }}" class="search-result {% if entry.id_sejour == id_sejour %}current{% endif %}">
+    <span>
+      <div class="sr-title">{{ entry.label }}</div>
+      <div class="sr-meta">{{ entry.module|title }}{% if entry.id_sejour != id_sejour %} · {{ entry.id_sejour }}{% endif %}</div>
+    </span>
+  </a>
+{% empty %}
+  <div class="search-empty">{% if query %}Aucun résultat pour « {{ query }} ».{% else %}Tapez un mot-clé…{% endif %}</div>
+{% endfor %}

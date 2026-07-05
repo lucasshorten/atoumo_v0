@@ -1,0 +1,1204 @@
+<!--
+  PROTOTYPE JETABLE — ne pas garder en l'état.
+
+  Version dédiée à la seule variante I (tableau de bord modulaire + rail de
+  navigation), extraite de prototype-dossier-patient.html une fois ce choix
+  définitivement retenu. Pas de switcher de variantes ici — c'est la version
+  "propre" à montrer, pas l'outil de comparaison.
+
+  Ajustements propres à ce fichier par rapport à la version multi-variantes :
+    - Recherche de contenu (barre de gauche) agrandie : police et bascule
+      "Ce séjour" / "Tout le dossier" plus lisibles.
+    - Chaque case du bandeau des séjours affiche désormais un identifiant de
+      séjour (ex: ID0000123), en plus des dates/service/motif.
+
+  Données 100% fictives et anonymisées (identifiants d'étude, pas de noms/dates
+  de naissance réelles) — ce sont des dossiers "recherche".
+  Aucune persistance : tout ne vit qu'en mémoire (state JS).
+-->
+<meta charset="UTF-8">
+<title>Prototype — Dossier patient recherche + codage (variante I)</title>
+<style>
+  :root {
+    --bg: #f4f6f8;
+    --panel: #ffffff;
+    --border: #dfe4e8;
+    --text: #1c2b36;
+    --muted: #64748b;
+    --accent: #2563eb;
+    --accent-soft: #eaf1ff;
+    --green: #16a34a;
+    --green-soft: #eafaf0;
+    --orange: #d97706;
+    --orange-soft: #fef3e2;
+    --red: #dc2626;
+    --red-soft: #fdecec;
+    --gray-soft: #eef0f2;
+    --mono: "SFMono-Regular", Consolas, monospace;
+    --shadow-sm: 0 1px 2px rgba(16,24,32,.06);
+    --shadow-md: 0 8px 24px rgba(16,24,32,.12);
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    font-size: 14px;
+  }
+  #app { min-height: 100vh; }
+  h1, h2, h3, h4 { margin: 0; font-weight: 600; }
+  button { font-family: inherit; cursor: pointer; }
+  mark { background: #fff1a8; padding: 0 2px; border-radius: 2px; }
+
+  /* ---------- barre supérieure : recherche + identité patient ---------- */
+  .topbar { padding: 9px 20px; color: #fff; }
+  .topbar-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
+
+  .content-search-wrap { position: relative; display: flex; align-items: center; gap: 8px; flex: 1 1 380px; max-width: 540px; margin-top: 2px; }
+  .content-search-wrap .icon { font-size: 16px; color: #fff; opacity: .9; }
+  .content-search-wrap input { flex: 1; min-width: 0; padding: 10px 14px; border-radius: 999px; border: none; background: rgba(255,255,255,.95); font-size: 14px; font-family: inherit; }
+  .content-search-wrap .search-dropdown { left: 30px; right: 0; }
+  .scope-toggle { display: flex; background: rgba(255,255,255,.25); border-radius: 999px; padding: 3px; flex-shrink: 0; }
+  .scope-btn { border: none; background: none; color: #fff; font-size: 12.5px; font-weight: 700; padding: 7px 14px; border-radius: 999px; white-space: nowrap; opacity: .85; }
+  .scope-btn.active { background: #fff; color: var(--text); opacity: 1; }
+
+  .search-dropdown { position: absolute; top: calc(100% + 6px); background: #fff; border-radius: 12px; box-shadow: var(--shadow-md); overflow: hidden; z-index: 60; max-height: 320px; overflow-y: auto; width: 320px; }
+  .search-result { display: flex; align-items: center; gap: 10px; padding: 9px 12px; cursor: pointer; color: var(--text); }
+  .search-result:hover, .search-result.current { background: var(--gray-soft); }
+  .sr-avatar { width: 30px; height: 30px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 11px; font-weight: 700; flex-shrink: 0; }
+  .sr-title { font-size: 12.5px; font-weight: 600; }
+  .sr-meta { font-size: 11px; color: var(--muted); font-weight: 400; }
+  .search-empty { padding: 14px; text-align: center; color: var(--muted); font-size: 12.5px; }
+
+  .topbar-right { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; flex: 0 0 auto; }
+  .patient-nav { display: flex; align-items: center; gap: 7px; }
+  .patient-nav-btn { width: 24px; height: 24px; border-radius: 50%; border: none; background: rgba(255,255,255,.25); color: #fff; font-size: 11px; flex-shrink: 0; }
+  .patient-nav-btn:hover { background: rgba(255,255,255,.4); }
+  .topbar-patient { display: flex; align-items: center; gap: 8px; }
+  .tp-avatar { width: 30px; height: 30px; border-radius: 50%; background: rgba(255,255,255,.25); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 11px; flex-shrink: 0; }
+  .tp-id { font-weight: 700; font-size: 12.5px; }
+  .tp-motif { font-size: 11px; opacity: .95; }
+  .tp-meta { font-weight: 400; opacity: .85; font-size: 10.5px; }
+
+  .patient-search-inline { position: relative; display: flex; align-items: center; gap: 6px; }
+  .psi-dot { width: 13px; height: 13px; border-radius: 50%; flex-shrink: 0; box-shadow: 0 0 0 2px rgba(255,255,255,.5); }
+  .patient-search-inline input { width: 220px; padding: 5px 10px; border-radius: 999px; border: none; background: rgba(255,255,255,.9); font-size: 11px; font-family: inherit; }
+  .patient-search-inline .search-dropdown { top: calc(100% + 6px); right: 0; left: auto; width: 280px; }
+
+  /* ---------- bandeau des séjours ---------- */
+  .sejours-bar { display: flex; gap: 10px; padding: 10px 20px 14px; background: var(--panel); border-bottom: 1px solid var(--border); overflow-x: auto; }
+  .sejour-card { min-width: 170px; border: 2px solid var(--border); border-radius: 10px; padding: 9px 12px; cursor: pointer; background: #fff; flex-shrink: 0; }
+  .sejour-card:hover { border-color: #c7d2e0; }
+  .sejour-card.active { border-color: var(--accent); background: var(--accent-soft); box-shadow: var(--shadow-sm); }
+  .sc-id { font-family: var(--mono); font-weight: 700; font-size: 11px; color: var(--accent); }
+  .sc-date { font-size: 10.5px; color: var(--muted); font-family: var(--mono); margin-top: 2px; }
+  .sc-service { font-size: 12.5px; font-weight: 700; margin-top: 2px; }
+  .sc-motif { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+
+  /* ---------- rail de navigation (module actif du tableau de bord) ---------- */
+  .nav-rail { width: 96px; flex: 0 0 96px; background: var(--panel); border-right: 1px solid var(--border); padding: 14px 0; display: flex; flex-direction: column; gap: 2px; }
+  .rail-item { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 10px 4px; cursor: pointer; color: var(--muted); font-size: 10.5px; }
+  .rail-item .ri-icon { font-size: 18px; }
+  .rail-item:hover { background: var(--gray-soft); }
+  .rail-item.active { color: var(--accent); background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
+  .H-main { display: flex; gap: 0; }
+  .H-content { flex: 1 1 auto; min-width: 0; max-height: calc(100vh - 190px); overflow-y: auto; }
+
+  .tab-panel { padding: 18px 20px; }
+  .resume-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px,1fr)); gap: 12px 20px; margin-bottom: 6px; }
+  .rg-label { font-size: 10.5px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 700; }
+  .rg-value { font-size: 13px; margin-top: 2px; }
+
+  table.datatable { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  table.datatable th, table.datatable td { text-align: left; padding: 6px 9px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  table.datatable th { color: var(--muted); font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: .02em; }
+
+  .doc-card { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; margin-bottom: 10px; }
+  .doc-card .doc-title { font-weight: 600; font-size: 13.5px; }
+  .doc-card .doc-meta { color: var(--muted); font-size: 12px; margin-bottom: 6px; }
+  .doc-card .doc-excerpt { font-size: 13px; line-height: 1.55; color: #33424d; }
+
+  .marker-row { font-size: 12.5px; margin: 4px 0; display: flex; align-items: center; gap: 6px; }
+  .marker-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
+
+  .code-chip { display: inline-flex; align-items: center; gap: 6px; background: var(--gray-soft); border-radius: 999px; padding: 4px 10px; font-size: 12.5px; margin: 3px 4px 3px 0; }
+  .code-chip .code { font-family: var(--mono); font-weight: 700; }
+  .code-chip.type-CCAM { background: #ecebfb; }
+
+  .confidence-badge { font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 999px; }
+  .conf-high { background: var(--green-soft); color: var(--green); }
+  .conf-mid { background: var(--orange-soft); color: var(--orange); }
+  .conf-low { background: var(--red-soft); color: var(--red); }
+
+  .btn { border: 1px solid var(--border); background: var(--panel); border-radius: 6px; padding: 6px 12px; font-size: 12.5px; font-weight: 600; }
+  .btn:hover { background: var(--gray-soft); }
+  .btn-primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn-primary:hover { background: #1d4ed8; }
+  .btn-danger { color: var(--red); border-color: #f3c9c9; }
+  .btn-danger:hover { background: var(--red-soft); }
+  .btn-ghost { border: none; background: none; color: var(--muted); }
+  .btn-ghost:hover { color: var(--text); }
+  input.mini-input { border: 1px solid var(--border); border-radius: 5px; padding: 5px 8px; font-size: 12.5px; min-width: 0; }
+
+  .removed-row { opacity: .5; text-decoration: line-through; }
+
+  /* ---------- layout commun : dossier au centre, codage à droite ---------- */
+  .A-layout { display: flex; align-items: flex-start; }
+  .A-main { flex: 1 1 auto; min-width: 0; }
+  .A-side {
+    width: 380px; flex: 0 0 380px; background: var(--panel); border-left: 1px solid var(--border);
+    min-height: calc(100vh - 190px); padding: 16px; position: sticky; top: 0;
+  }
+  .A-side h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); margin-bottom: 10px; }
+  .A-side section { margin-bottom: 24px; }
+  .validated-row { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
+  .validated-row .lib { color: var(--muted); font-size: 12px; }
+  .suggestion-card { border: 1px solid var(--border); border-radius: 8px; padding: 10px; margin-bottom: 10px; background: #fbfcfe; }
+  .suggestion-card .row1 { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+  .suggestion-card .code-line { font-family: var(--mono); font-weight: 700; font-size: 13px; }
+  .suggestion-card .lib { font-size: 12.5px; margin-bottom: 6px; }
+  .justification-box { background: var(--gray-soft); border-radius: 6px; padding: 8px; font-size: 12px; margin: 6px 0; }
+  .actions-row { display: flex; gap: 6px; margin-top: 6px; }
+  .add-code-row { display: flex; gap: 6px; margin-top: 8px; }
+  .add-code-row input { flex: 1; }
+
+  .source-link { display: inline-block; background: none; border: none; color: var(--accent); font-size: 11.5px; padding: 0; margin: 2px 0 6px; text-decoration: underline; cursor: pointer; }
+  .source-link:hover { color: #1d4ed8; }
+
+  @keyframes flashPulse { 0% { background-color: #fff2b8; } 100% { background-color: transparent; } }
+  .flash-highlight { animation: flashPulse 1.8s ease-out; }
+
+  /* ---------- parcours en "chemin de cases" ---------- */
+  .path-h { display: flex; align-items: center; gap: 0; overflow-x: auto; padding: 18px 20px; }
+  .path-box { border-radius: 12px; padding: 12px 14px; color: #fff; box-shadow: var(--shadow-sm); cursor: pointer; }
+  .path-h .path-box { min-width: 150px; flex-shrink: 0; }
+  .path-box .pb-icon { font-size: 16px; }
+  .path-box .pb-title { font-weight: 700; font-size: 12.5px; margin-top: 4px; }
+  .path-box .pb-date { font-size: 10.5px; opacity: .85; }
+  .path-arrow-h { flex-shrink: 0; width: 28px; text-align: center; color: var(--muted); font-size: 16px; }
+  .tab-panel .path-h { padding: 0 0 4px; }
+
+  /* ---------- tableau de bord modulaire (bento) ---------- */
+  .bento-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; padding: 18px 20px; }
+  .bento-tile { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow-sm); overflow: hidden; }
+  .bento-tile.span-2 { grid-column: span 2; }
+  .bento-grid.has-expanded .bento-tile { display: none; }
+  .bento-grid.has-expanded .bento-tile.expanded { display: block; grid-column: 1 / -1; }
+  .bento-head { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; background: var(--gray-soft); font-weight: 700; font-size: 12.5px; cursor: pointer; }
+  .bento-toggle { font-size: 11px; color: var(--muted); font-weight: 600; }
+  .bento-body { max-height: 320px; overflow-y: auto; }
+  .bento-tile.expanded .bento-body { max-height: calc(100vh - 320px); }
+  .bento-body .path-h { padding: 12px 14px; }
+  .bento-body .tab-panel { padding: 12px 14px; }
+
+  /* ---------- panneau de droite : onglets Codage / Chatbot ---------- */
+  .side-tabs { display: flex; gap: 4px; margin-bottom: 16px; background: var(--gray-soft); border-radius: 10px; padding: 3px; }
+  .side-tab { flex: 1; border: none; background: none; padding: 8px; border-radius: 8px; font-size: 12px; font-weight: 700; color: var(--muted); }
+  .side-tab.active { background: #fff; color: var(--text); box-shadow: var(--shadow-sm); }
+
+  .add-code-trigger { width: 100%; text-align: left; margin-top: 8px; border: 1px dashed var(--border); border-radius: 6px; padding: 8px 10px; color: var(--muted); background: none; }
+  .add-code-trigger:hover { background: var(--gray-soft); color: var(--text); }
+  .add-code-form { margin-top: 8px; border: 1px solid var(--border); border-radius: 8px; padding: 10px; display: flex; flex-direction: column; gap: 6px; background: #fbfcfe; }
+  .add-code-form input.mini-input { width: 100%; }
+
+  .chat-panel { display: flex; flex-direction: column; height: calc(100vh - 300px); min-height: 260px; }
+  .chat-messages { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding-bottom: 10px; }
+  .chat-msg { max-width: 92%; padding: 9px 12px; border-radius: 12px; font-size: 12.5px; line-height: 1.5; }
+  .chat-msg.agent { background: var(--gray-soft); align-self: flex-start; border-bottom-left-radius: 4px; }
+  .chat-msg.user { background: var(--accent); color: #fff; align-self: flex-end; border-bottom-right-radius: 4px; }
+  .chat-sources { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
+  .chat-source-chip { font-size: 11px; background: #fff; border: 1px solid var(--border); border-radius: 999px; padding: 3px 9px; cursor: pointer; color: var(--accent); }
+  .chat-input-row { display: flex; gap: 6px; margin-top: 8px; flex-shrink: 0; }
+  .chat-input-row input { flex: 1; min-width: 0; border: 1px solid var(--border); border-radius: 6px; padding: 7px 10px; font-size: 12.5px; }
+</style>
+
+<div id="app"></div>
+
+<script>
+/* ------------------------------------------------------------------ */
+/* Données mock — patients fictifs et anonymisés, chacun avec un ou      */
+/* plusieurs séjours ; chaque séjour a son propre parcours/documents/    */
+/* biologie/médicaments/codage.                                         */
+/* ------------------------------------------------------------------ */
+const PATIENTS = {
+  "REC-2024-00187": {
+    identity: { id: "REC-2024-00187", sexe: "F", age: 67 },
+    sejourOrder: ["sej1", "sej0"],
+    sejours: {
+      sej1: {
+        idSejour: "ID0000123",
+        service: "Cardiologie", entree: "2024-05-02", sortie: "2024-05-14",
+        motif: "Décompensation cardiaque globale", praticien: "Dr Martin",
+        parcours: [
+          { id: "pe1", date: "2024-05-02", heure: "08:14", type: "Admission", titre: "Entrée via urgences", detail: "Dyspnée aiguë de repos, orthopnée.", lieu: "Urgences", acteur: "Dr Aubert" },
+          { id: "pe2", date: "2024-05-02", heure: "14:30", type: "Mouvement", titre: "Transfert en Cardiologie", detail: "Hospitalisation conventionnelle, surveillance scope.", lieu: "Cardiologie — Ch. 214", acteur: "Équipe Cardiologie" },
+          { id: "pe3", date: "2024-05-03", heure: "09:00", type: "Acte", titre: "Échocardiographie transthoracique", detail: "FEVG estimée à 30%, hypokinésie globale.", lieu: "Plateau technique cardio", acteur: "Dr Bianchi" },
+          { id: "pe4", date: "2024-05-05", heure: "11:00", type: "Acte", titre: "Pose de sonde vésicale à demeure", detail: "Surveillance diurèse dans un contexte d'insuffisance rénale aiguë.", lieu: "Cardiologie — Ch. 214", acteur: "IDE Roussel" },
+          { id: "pe5", date: "2024-05-08", heure: "10:00", type: "Consultation", titre: "Consultation cardiologique de suivi", detail: "Ajustement du traitement diurétique, poids stable.", lieu: "Cardiologie", acteur: "Dr Martin" },
+          { id: "pe6", date: "2024-05-14", heure: "10:00", type: "Sortie", titre: "Retour à domicile avec HAD", detail: "Sortie avec surveillance infirmière à domicile.", lieu: "Cardiologie", acteur: "Dr Martin" }
+        ],
+        documents: [
+          { id: "doc1", date: "2024-05-14", type: "Compte-rendu d'hospitalisation", titre: "CRH — Séjour Cardiologie", auteur: "Dr Martin",
+            excerpt: "Patiente admise pour décompensation cardiaque globale sur cardiopathie ischémique connue, avec insuffisance rénale aiguë sur chronique stade IIIB. Évolution favorable sous traitement diurétique IV.",
+            fullText: "Patiente admise pour décompensation cardiaque globale sur cardiopathie ischémique connue, avec insuffisance rénale aiguë sur chronique stade IIIB. Évolution favorable sous traitement diurétique IV. Le bilan biologique d'entrée retrouvait un NT-proBNP à 5400 ng/L et une créatininémie à 142 µmol/L. L'échocardiographie a confirmé une dysfonction ventriculaire gauche sévère (FEVG 30%). Traitement diurétique intraveineux avec surveillance stricte de la diurèse, permettant une amélioration clinique et biologique progressive. Sortie à domicile avec majoration du traitement de fond et mise en place d'une hospitalisation à domicile (HAD).",
+            highlight: "cardiopathie ischémique" },
+          { id: "doc2", date: "2024-05-03", type: "Compte-rendu d'examen", titre: "Échographie cardiaque transthoracique", auteur: "Dr Bianchi",
+            excerpt: "FEVG estimée à 30%, hypokinésie globale. Pas d'épanchement péricardique. Valves sans anomalie significative.",
+            fullText: "FEVG estimée à 30%, hypokinésie globale. Pas d'épanchement péricardique. Valves sans anomalie significative. Cinétique globale altérée de façon homogène, sans anomalie segmentaire focale évocatrice d'une séquelle territoriale univoque. Fonction diastolique non évaluable de façon fiable dans ce contexte.",
+            highlight: "FEVG estimée à 30%" },
+          { id: "doc4", date: "2024-05-08", type: "Compte-rendu de consultation", titre: "Consultation cardiologie de suivi", auteur: "Dr Martin",
+            excerpt: "Poids stable à 68kg, auscultation pulmonaire libre. Poursuite du traitement, kaliémie basse à surveiller.",
+            fullText: "Poids stable à 68kg, auscultation pulmonaire libre. Poursuite du traitement, kaliémie basse à surveiller. Le traitement bêta-bloquant et l'IEC ont été maintenus à dose stable. Surveillance rapprochée du ionogramme prévue en ville dans les 15 jours compte tenu de la kaliémie basse.",
+            highlight: "kaliémie basse" }
+        ],
+        constantes: [
+          { date: "02/05", fc: 104, ta: "158/94", spo2: "91%", temp: "37.1°C", poids: "72 kg" },
+          { date: "05/05", fc: 88,  ta: "132/80", spo2: "95%", temp: "36.8°C", poids: "70 kg" },
+          { date: "10/05", fc: 76,  ta: "124/76", spo2: "97%", temp: "36.7°C", poids: "68 kg" },
+          { date: "14/05", fc: 72,  ta: "120/74", spo2: "98%", temp: "36.6°C", poids: "68 kg" }
+        ],
+        biologie: [
+          { date: "02/05", ntprobnp: "5400 ng/L", creat: "142 µmol/L", dfg: "32 mL/min", crp: "38 mg/L", k: "3.2 mmol/L", hb: "11.8 g/dL", leuco: "9.4 G/L", na: "137 mmol/L", glycemie: "6.1 mmol/L" },
+          { date: "05/05", ntprobnp: "3100 ng/L", creat: "128 µmol/L", dfg: "37 mL/min", crp: "20 mg/L", k: "3.4 mmol/L", hb: "11.5 g/dL", leuco: "8.1 G/L", na: "138 mmol/L", glycemie: "5.9 mmol/L" },
+          { date: "10/05", ntprobnp: "1450 ng/L", creat: "110 µmol/L", dfg: "44 mL/min", crp: "8 mg/L",  k: "3.9 mmol/L", hb: "11.9 g/dL", leuco: "7.2 G/L", na: "139 mmol/L", glycemie: "5.7 mmol/L" }
+        ],
+        medicaments: [
+          { id: "m1", nom: "Furosémide", dose: "40mg", voie: "IV", frequence: "2x/jour", indication: "Décompensation cardiaque", prescripteur: "Dr Martin", debut: "2024-05-02", fin: null, statut: "en cours" },
+          { id: "m2", nom: "Ramipril", dose: "5mg", voie: "orale", frequence: "1x/jour", indication: "Insuffisance cardiaque", prescripteur: "Dr Martin", debut: "2024-05-06", fin: null, statut: "en cours" },
+          { id: "m3", nom: "Héparine", dose: "5000UI", voie: "SC", frequence: "3x/jour", indication: "Prévention thrombo-embolique", prescripteur: "Dr Aubert", debut: "2024-05-02", fin: "2024-05-10", statut: "arrêté" }
+        ],
+        codesValides: [
+          { id: "v1", code: "I50.0", type: "CIM-10", libelle: "Insuffisance cardiaque congestive", notePar: "Dr Martin", date: "2024-05-14", removed: false },
+          { id: "v2", code: "N17.9", type: "CIM-10", libelle: "Insuffisance rénale aiguë, sans précision", notePar: "Dr Martin", date: "2024-05-14", removed: false },
+          { id: "v3", code: "DEQP003", type: "CCAM", libelle: "Échographie transthoracique du cœur", notePar: "Dr Bianchi", date: "2024-05-03", removed: false }
+        ],
+        suggestions: [
+          { id: "s1", code: "I25.9", type: "CIM-10", libelle: "Cardiopathie ischémique chronique, sans précision", confiance: 92,
+            source: { kind: "document", id: "doc1" },
+            justification: "Le terme « cardiopathie ischémique » a été détecté dans le compte-rendu d'hospitalisation.", status: "pending" },
+          { id: "s2", code: "N18.3", type: "CIM-10", libelle: "Maladie rénale chronique, stade 3", confiance: 78,
+            source: { kind: "document", id: "doc1" },
+            justification: "Mention de « insuffisance rénale aiguë sur chronique stade IIIB » dans le CRH, compatible avec un DFG mesuré à 32-44 mL/min.", status: "pending" },
+          { id: "s3", code: "JDLD001", type: "CCAM", libelle: "Pose d'une sonde vésicale à demeure", confiance: 85,
+            source: { kind: "parcours", id: "pe4" },
+            justification: "Acte identifié dans le parcours de soins le 05/05 (surveillance diurèse).", status: "pending" },
+          { id: "s4", code: "E87.6", type: "CIM-10", libelle: "Hypokaliémie", confiance: 55,
+            source: { kind: "document", id: "doc4" },
+            justification: "Kaliémie à 3.2-3.4 mmol/L en biologie et mention « kaliémie basse à surveiller » dans le courrier de consultation.", status: "pending" }
+        ]
+      },
+      sej0: {
+        idSejour: "ID0000098",
+        service: "Cardiologie", entree: "2023-11-10", sortie: "2023-11-13",
+        motif: "Bilan de douleur thoracique d'effort", praticien: "Dr Martin",
+        parcours: [
+          { id: "pe1", date: "2023-11-10", heure: "09:00", type: "Admission", titre: "Entrée programmée — bilan douleur thoracique", detail: "Douleur thoracique d'effort depuis 3 semaines.", lieu: "Cardiologie", acteur: "Dr Martin" },
+          { id: "pe2", date: "2023-11-11", heure: "09:00", type: "Acte", titre: "Coronarographie diagnostique", detail: "Sténose serrée de l'IVA proximale, pose d'un stent actif.", lieu: "Salle de cathétérisme", acteur: "Dr Perrot" },
+          { id: "pe3", date: "2023-11-13", heure: "10:00", type: "Sortie", titre: "Retour à domicile", detail: "Sortie sous double antiagrégation plaquettaire.", lieu: "Cardiologie", acteur: "Dr Martin" }
+        ],
+        documents: [
+          { id: "doc1", date: "2023-11-11", type: "Compte-rendu d'examen", titre: "CR Coronarographie", auteur: "Dr Perrot",
+            excerpt: "Sténose serrée de l'artère interventriculaire antérieure proximale, traitée par angioplastie et pose d'un stent actif.",
+            fullText: "Sténose serrée de l'artère interventriculaire antérieure proximale, traitée par angioplastie et pose d'un stent actif. Angioplastie réalisée avec succès par voie radiale droite, sans complication au point de ponction. Double antiagrégation plaquettaire instaurée pour une durée de 12 mois.",
+            highlight: "stent actif" }
+        ],
+        constantes: [
+          { date: "10/11", fc: 78, ta: "142/88", spo2: "97%", temp: "36.8°C", poids: "71 kg" },
+          { date: "13/11", fc: 70, ta: "128/80", spo2: "98%", temp: "36.6°C", poids: "71 kg" }
+        ],
+        biologie: [
+          { date: "10/11", ntprobnp: "210 ng/L", creat: "78 µmol/L", dfg: "80 mL/min", crp: "4 mg/L", k: "4.2 mmol/L", hb: "13.1 g/dL", leuco: "6.8 G/L", na: "140 mmol/L", glycemie: "5.4 mmol/L" }
+        ],
+        medicaments: [
+          { id: "m1", nom: "Aspirine", dose: "75mg", voie: "orale", frequence: "1x/jour", indication: "Post-angioplastie", prescripteur: "Dr Perrot", debut: "2023-11-11", fin: null, statut: "en cours" },
+          { id: "m2", nom: "Clopidogrel", dose: "75mg", voie: "orale", frequence: "1x/jour", indication: "Double antiagrégation (12 mois)", prescripteur: "Dr Perrot", debut: "2023-11-11", fin: "2024-11-11", statut: "en cours" }
+        ],
+        codesValides: [
+          { id: "v1", code: "I25.1", type: "CIM-10", libelle: "Maladie coronarienne athéroscléreuse", notePar: "Dr Perrot", date: "2023-11-11", removed: false }
+        ],
+        suggestions: [
+          { id: "s1", code: "DDAF004", type: "CCAM", libelle: "Angioplastie coronaire avec pose d'endoprothèse", confiance: 89,
+            source: { kind: "document", id: "doc1" },
+            justification: "Pose d'un stent actif mentionnée dans le compte-rendu de coronarographie.", status: "pending" }
+        ]
+      }
+    }
+  },
+
+  "REC-2024-00234": {
+    identity: { id: "REC-2024-00234", sexe: "M", age: 74 },
+    sejourOrder: ["sej1", "sej0"],
+    sejours: {
+      sej1: {
+        idSejour: "ID0000156",
+        service: "Chirurgie orthopédique", entree: "2024-06-01", sortie: "2024-06-07",
+        motif: "Prothèse totale de hanche droite", praticien: "Dr Lefevre",
+        parcours: [
+          { id: "pe1", date: "2024-06-01", heure: "07:30", type: "Admission", titre: "Entrée en hospitalisation programmée", detail: "Admission la veille de l'intervention, à jeun.", lieu: "Chirurgie orthopédique", acteur: "Dr Lefevre" },
+          { id: "pe2", date: "2024-06-01", heure: "10:00", type: "Acte", titre: "Pose de prothèse totale de hanche", detail: "Voie d'abord postéro-externe, sans complication peropératoire.", lieu: "Bloc opératoire", acteur: "Dr Lefevre" },
+          { id: "pe3", date: "2024-06-02", heure: "09:00", type: "Consultation", titre: "Visite post-opératoire J1", detail: "Douleur contrôlée, début de la rééducation.", lieu: "Chirurgie orthopédique", acteur: "Dr Lefevre" },
+          { id: "pe4", date: "2024-06-04", heure: "14:00", type: "Acte", titre: "Séance de kinésithérapie", detail: "Reprise de l'appui partiel.", lieu: "Plateau de rééducation", acteur: "Kinésithérapeute Ferry" },
+          { id: "pe5", date: "2024-06-07", heure: "11:00", type: "Sortie", titre: "Sortie vers centre de rééducation", detail: "Transfert en SSR pour poursuite de la rééducation.", lieu: "Chirurgie orthopédique", acteur: "Dr Lefevre" }
+        ],
+        documents: [
+          { id: "doc1", date: "2024-06-01", type: "Compte-rendu opératoire", titre: "CR Opératoire — PTH droite", auteur: "Dr Lefevre",
+            excerpt: "Mise en place d'une prothèse totale de hanche non cimentée, voie postéro-externe, sans incident peropératoire. Pertes sanguines estimées à 250mL.",
+            fullText: "Mise en place d'une prothèse totale de hanche non cimentée, voie postéro-externe, sans incident peropératoire. Pertes sanguines estimées à 250mL. Intervention réalisée sous rachianesthésie, durée opératoire de 55 minutes. Aucune transfusion peropératoire nécessaire. Suites immédiates simples.",
+            highlight: "prothèse totale de hanche" },
+          { id: "doc2", date: "2024-06-07", type: "Compte-rendu de sortie", titre: "Lettre de sortie", auteur: "Dr Lefevre",
+            excerpt: "Patient sortant avec appui partiel, traitement antalgique et anticoagulant préventif pendant 35 jours.",
+            fullText: "Patient sortant avec appui partiel, traitement antalgique et anticoagulant préventif pendant 35 jours. Consignes de rééducation transmises au centre de SSR, avec limitation de la flexion de hanche au-delà de 90° pendant 6 semaines.",
+            highlight: "anticoagulant préventif" }
+        ],
+        constantes: [
+          { date: "01/06", fc: 82, ta: "138/86", spo2: "96%", temp: "37.4°C", poids: "84 kg" },
+          { date: "07/06", fc: 74, ta: "128/78", spo2: "97%", temp: "36.8°C", poids: "83 kg" }
+        ],
+        biologie: [
+          { date: "01/06", ntprobnp: "180 ng/L", creat: "88 µmol/L", dfg: "72 mL/min", crp: "6 mg/L", k: "4.1 mmol/L", hb: "13.8 g/dL", leuco: "7.6 G/L", na: "140 mmol/L", glycemie: "5.8 mmol/L" },
+          { date: "06/06", ntprobnp: "160 ng/L", creat: "84 µmol/L", dfg: "75 mL/min", crp: "58 mg/L", k: "4.0 mmol/L", hb: "10.9 g/dL", leuco: "9.8 G/L", na: "139 mmol/L", glycemie: "6.0 mmol/L" }
+        ],
+        medicaments: [
+          { id: "m1", nom: "Rivaroxaban", dose: "10mg", voie: "orale", frequence: "1x/jour", indication: "Prévention thrombo-embolique post-PTH", prescripteur: "Dr Lefevre", debut: "2024-06-01", fin: null, statut: "en cours" },
+          { id: "m2", nom: "Paracétamol", dose: "1g", voie: "orale", frequence: "4x/jour", indication: "Antalgie post-opératoire", prescripteur: "Dr Lefevre", debut: "2024-06-01", fin: "2024-06-07", statut: "arrêté" }
+        ],
+        codesValides: [
+          { id: "v1", code: "NEQK002", type: "CCAM", libelle: "Arthroplastie totale de hanche par voie postéro-externe", notePar: "Dr Lefevre", date: "2024-06-01", removed: false }
+        ],
+        suggestions: [
+          { id: "s1", code: "Z96.6", type: "CIM-10", libelle: "Présence d'implant articulaire", confiance: 88,
+            source: { kind: "document", id: "doc1" },
+            justification: "Pose d'une prothèse totale de hanche mentionnée dans le compte-rendu opératoire.", status: "pending" },
+          { id: "s2", code: "M16.1", type: "CIM-10", libelle: "Coxarthrose primaire, autre", confiance: 66,
+            source: { kind: "parcours", id: "pe1" },
+            justification: "Hospitalisation programmée pour pose de prothèse de hanche, suggérant une coxarthrose sous-jacente.", status: "pending" }
+        ]
+      },
+      sej0: {
+        idSejour: "ID0000142",
+        service: "Chirurgie orthopédique", entree: "2024-05-15", sortie: "2024-05-15",
+        motif: "Bilan pré-opératoire prothèse de hanche", praticien: "Dr Lefevre",
+        parcours: [
+          { id: "pe1", date: "2024-05-15", heure: "09:00", type: "Consultation", titre: "Consultation chirurgicale", detail: "Indication opératoire retenue, bilan pré-anesthésique programmé.", lieu: "Consultation ortho", acteur: "Dr Lefevre" },
+          { id: "pe2", date: "2024-05-15", heure: "10:30", type: "Acte", titre: "Radiographie du bassin", detail: "Coxarthrose sévère droite confirmée.", lieu: "Imagerie", acteur: "Dr Roche" }
+        ],
+        documents: [
+          { id: "doc1", date: "2024-05-15", type: "Compte-rendu de consultation", titre: "CR Consultation pré-opératoire", auteur: "Dr Lefevre",
+            excerpt: "Coxarthrose évoluée symptomatique, indication de prothèse totale de hanche retenue.",
+            fullText: "Coxarthrose évoluée symptomatique, indication de prothèse totale de hanche retenue. Bilan pré-anesthésique programmé, absence de contre-indication à l'intervention à ce stade.",
+            highlight: "prothèse totale de hanche" }
+        ],
+        constantes: [
+          { date: "15/05", fc: 80, ta: "136/84", spo2: "97%", temp: "36.7°C", poids: "85 kg" }
+        ],
+        biologie: [
+          { date: "15/05", ntprobnp: "170 ng/L", creat: "86 µmol/L", dfg: "74 mL/min", crp: "3 mg/L", k: "4.2 mmol/L", hb: "14.1 g/dL", leuco: "6.9 G/L", na: "141 mmol/L", glycemie: "5.6 mmol/L" }
+        ],
+        medicaments: [],
+        codesValides: [],
+        suggestions: [
+          { id: "s1", code: "M16.1", type: "CIM-10", libelle: "Coxarthrose primaire, autre", confiance: 72,
+            source: { kind: "document", id: "doc1" },
+            justification: "Coxarthrose évoluée symptomatique mentionnée dans le compte-rendu de consultation.", status: "pending" }
+        ]
+      }
+    }
+  },
+
+  "REC-2024-00099": {
+    identity: { id: "REC-2024-00099", sexe: "F", age: 52 },
+    sejourOrder: ["sej1", "sej0"],
+    sejours: {
+      sej1: {
+        idSejour: "ID0000201",
+        service: "Pneumologie", entree: "2024-04-10", sortie: "2024-04-16",
+        motif: "Pneumopathie aiguë communautaire", praticien: "Dr Nguyen",
+        parcours: [
+          { id: "pe1", date: "2024-04-10", heure: "20:10", type: "Admission", titre: "Entrée via urgences", detail: "Fièvre à 39.2°C, toux productive, douleur basithoracique droite.", lieu: "Urgences", acteur: "Dr Caron" },
+          { id: "pe2", date: "2024-04-10", heure: "21:00", type: "Acte", titre: "Radiographie thoracique", detail: "Recherche d'un foyer infectieux.", lieu: "Imagerie", acteur: "Dr Roche" },
+          { id: "pe3", date: "2024-04-11", heure: "08:00", type: "Acte", titre: "Antibiothérapie IV initiée", detail: "Amoxicilline-acide clavulanique.", lieu: "Pneumologie", acteur: "Dr Nguyen" },
+          { id: "pe4", date: "2024-04-14", heure: "09:30", type: "Consultation", titre: "Réévaluation clinique", detail: "Apyrexie depuis 48h, amélioration respiratoire.", lieu: "Pneumologie", acteur: "Dr Nguyen" },
+          { id: "pe5", date: "2024-04-16", heure: "10:00", type: "Sortie", titre: "Retour à domicile", detail: "Relais par antibiothérapie orale.", lieu: "Pneumologie", acteur: "Dr Nguyen" }
+        ],
+        documents: [
+          { id: "doc1", date: "2024-04-16", type: "Compte-rendu d'hospitalisation", titre: "CRH — Séjour Pneumologie", auteur: "Dr Nguyen",
+            excerpt: "Pneumopathie basale droite d'allure bactérienne, syndrome inflammatoire biologique marqué à l'entrée. Évolution favorable sous antibiothérapie.",
+            fullText: "Pneumopathie basale droite d'allure bactérienne, syndrome inflammatoire biologique marqué à l'entrée. Évolution favorable sous antibiothérapie. Hémocultures négatives, antigénurie légionelle et pneumocoque négatives. Antibiothérapie probabiliste par amoxicilline-acide clavulanique avec relais oral à J5, bonne évolution clinique et biologique.",
+            highlight: "Pneumopathie basale droite" },
+          { id: "doc2", date: "2024-04-10", type: "Compte-rendu de radiologie", titre: "Radiographie thoracique", auteur: "Dr Roche",
+            excerpt: "Foyer de condensation alvéolaire du lobe inférieur droit, sans épanchement pleural associé.",
+            fullText: "Foyer de condensation alvéolaire du lobe inférieur droit, sans épanchement pleural associé. Contrôle radiologique de sortie non réalisé, à prévoir à distance si persistance de symptômes.",
+            highlight: "foyer de condensation alvéolaire" }
+        ],
+        constantes: [
+          { date: "10/04", fc: 112, ta: "104/68", spo2: "92%", temp: "39.2°C", poids: "61 kg" },
+          { date: "16/04", fc: 78,  ta: "118/74", spo2: "97%", temp: "36.9°C", poids: "60 kg" }
+        ],
+        biologie: [
+          { date: "10/04", ntprobnp: "90 ng/L", creat: "70 µmol/L", dfg: "88 mL/min", crp: "182 mg/L", k: "3.8 mmol/L", hb: "12.6 g/dL", leuco: "14.2 G/L", na: "136 mmol/L", glycemie: "6.4 mmol/L" },
+          { date: "14/04", ntprobnp: "80 ng/L", creat: "68 µmol/L", dfg: "90 mL/min", crp: "24 mg/L", k: "4.0 mmol/L", hb: "12.4 g/dL", leuco: "8.9 G/L", na: "138 mmol/L", glycemie: "5.5 mmol/L" }
+        ],
+        medicaments: [
+          { id: "m1", nom: "Amoxicilline / Ac. clavulanique", dose: "1g/125mg", voie: "IV puis orale", frequence: "3x/jour", indication: "Pneumopathie bactérienne", prescripteur: "Dr Nguyen", debut: "2024-04-11", fin: "2024-04-16", statut: "arrêté" }
+        ],
+        codesValides: [
+          { id: "v1", code: "J15.9", type: "CIM-10", libelle: "Pneumopathie bactérienne, sans précision", notePar: "Dr Nguyen", date: "2024-04-16", removed: false }
+        ],
+        suggestions: [
+          { id: "s1", code: "J18.1", type: "CIM-10", libelle: "Pneumopathie lobaire, sans précision", confiance: 80,
+            source: { kind: "document", id: "doc2" },
+            justification: "Foyer de condensation alvéolaire lobaire décrit sur la radiographie thoracique.", status: "pending" }
+        ]
+      },
+      sej0: {
+        idSejour: "ID0000077",
+        service: "Pneumologie", entree: "2023-03-05", sortie: "2023-03-09",
+        motif: "Pneumopathie aiguë communautaire (épisode antérieur)", praticien: "Dr Nguyen",
+        parcours: [
+          { id: "pe1", date: "2023-03-05", heure: "18:40", type: "Admission", titre: "Entrée via urgences", detail: "Fièvre et toux productive depuis 2 jours.", lieu: "Urgences", acteur: "Dr Caron" },
+          { id: "pe2", date: "2023-03-06", heure: "08:30", type: "Acte", titre: "Radiographie thoracique", detail: "Foyer basal gauche.", lieu: "Imagerie", acteur: "Dr Roche" },
+          { id: "pe3", date: "2023-03-09", heure: "10:00", type: "Sortie", titre: "Retour à domicile", detail: "Relais antibiothérapie orale.", lieu: "Pneumologie", acteur: "Dr Nguyen" }
+        ],
+        documents: [
+          { id: "doc1", date: "2023-03-09", type: "Compte-rendu d'hospitalisation", titre: "CRH — Séjour Pneumologie (2023)", auteur: "Dr Nguyen",
+            excerpt: "Pneumopathie basale gauche, évolution favorable sous antibiothérapie orale.",
+            fullText: "Pneumopathie basale gauche, évolution favorable sous antibiothérapie orale. Évolution rapidement favorable sous antibiothérapie orale d'emblée, sans nécessité d'oxygénothérapie.",
+            highlight: "Pneumopathie basale gauche" }
+        ],
+        constantes: [
+          { date: "05/03", fc: 98, ta: "112/70", spo2: "94%", temp: "38.6°C", poids: "62 kg" }
+        ],
+        biologie: [
+          { date: "05/03", ntprobnp: "85 ng/L", creat: "66 µmol/L", dfg: "92 mL/min", crp: "96 mg/L", k: "3.9 mmol/L", hb: "12.9 g/dL", leuco: "12.1 G/L", na: "137 mmol/L", glycemie: "5.6 mmol/L" }
+        ],
+        medicaments: [
+          { id: "m1", nom: "Amoxicilline", dose: "1g", voie: "orale", frequence: "3x/jour", indication: "Pneumopathie bactérienne", prescripteur: "Dr Nguyen", debut: "2023-03-05", fin: "2023-03-12", statut: "arrêté" }
+        ],
+        codesValides: [
+          { id: "v1", code: "J18.9", type: "CIM-10", libelle: "Pneumopathie, sans précision", notePar: "Dr Nguyen", date: "2023-03-09", removed: false }
+        ],
+        suggestions: []
+      }
+    }
+  }
+};
+
+const TYPE_META = {
+  "Admission": { icon: "🚑", color: "#2563eb" },
+  "Mouvement": { icon: "🔀", color: "#d97706" },
+  "Acte": { icon: "🩺", color: "#7c3aed" },
+  "Consultation": { icon: "👨‍⚕️", color: "#16a34a" },
+  "Sortie": { icon: "🏠", color: "#0891b2" },
+  "document": { icon: "📄", color: "#475569" }
+};
+const STATUS_COLOR = { good: "var(--green)", warn: "var(--orange)", bad: "var(--red)" };
+const SERVICE_GRADIENT = {
+  "Cardiologie": "linear-gradient(135deg,#2563eb,#0891b2)",
+  "Chirurgie orthopédique": "linear-gradient(135deg,#7c3aed,#c026d3)",
+  "Pneumologie": "linear-gradient(135deg,#16a34a,#0891b2)"
+};
+const SERVICE_COLOR = { "Cardiologie": "#2563eb", "Chirurgie orthopédique": "#7c3aed", "Pneumologie": "#16a34a" };
+const KIND_COLOR = { parcours: "#7c3aed", document: "#475569", medicament: "#0891b2" };
+const KIND_ICON = { parcours: "🧭", document: "📄", medicament: "💊" };
+
+/* ------------------------------------------------------------------ */
+/* State (mémoire uniquement — pas de persistance)                     */
+/* ------------------------------------------------------------------ */
+let currentPatientId = "REC-2024-00187";
+let currentSejourId = "sej1";
+let manualCodeCounter = 1;
+let panelState = { editingValidatedId: null, editingSuggestionId: null };
+let activeHighlight = { kind: null, id: null };
+let bentoExpanded = null;
+let searchState = { query: "", open: false };
+let contentSearch = { query: "", open: false, scope: "sejour" };
+let sidePanelTab = "codage"; // "codage" | "chatbot"
+let addCodeFormOpen = false;
+let chatDraft = "";
+let chatMessages = initialChatMessages();
+
+function initialChatMessages() {
+  return [{ from: "agent", text: "Bonjour, posez-moi une question sur ce dossier (parcours, documents, biologie, médicaments).", sources: [] }];
+}
+
+function patient() { return PATIENTS[currentPatientId]; }
+function sejour() { return patient().sejours[currentSejourId]; }
+function docById(id) { return sejour().documents.find(d => d.id === id); }
+function isActive(kind, id) { return activeHighlight.kind === kind && activeHighlight.id === id; }
+
+function formatDateFr(iso) { const [y,m,d] = iso.split("-"); return `${d}/${m}/${y}`; }
+function daysBetween(d1, d2) { return Math.max(1, Math.round((new Date(d2) - new Date(d1)) / 86400000)); }
+
+function highlightTerm(text, term) {
+  if (!text) return "";
+  return text.split(term).join(`<mark>${term}</mark>`);
+}
+function highlightExcerpt(doc) { return doc ? highlightTerm(doc.excerpt, doc.highlight) : ""; }
+function highlightFullText(doc) { return doc ? highlightTerm(doc.fullText || doc.excerpt, doc.highlight) : ""; }
+
+function confClass(c) { return c >= 85 ? "conf-high" : c >= 65 ? "conf-mid" : "conf-low"; }
+
+function vitalStatus(key, raw) {
+  const n = parseFloat(raw);
+  if (key === "fc") return (n < 60 || n > 100) ? "warn" : "good";
+  if (key === "spo2") return n < 90 ? "bad" : n < 94 ? "warn" : "good";
+  if (key === "ta") return n > 160 ? "bad" : n > 140 ? "warn" : "good";
+  return "good";
+}
+function bioStatus(key, raw) {
+  const n = parseFloat(raw);
+  if (key === "ntprobnp") return n > 2000 ? "bad" : n > 900 ? "warn" : "good";
+  if (key === "creat") return n > 150 ? "bad" : n > 100 ? "warn" : "good";
+  if (key === "dfg") return n < 30 ? "bad" : n < 60 ? "warn" : "good";
+  if (key === "crp") return n > 50 ? "bad" : n > 10 ? "warn" : "good";
+  if (key === "k") return (n < 3.5 || n > 5) ? "warn" : "good";
+  return "good";
+}
+function statusDot(status) { return `<span class="marker-dot" style="background:${STATUS_COLOR[status]}"></span>`; }
+
+function sourceInfo(source) {
+  if (source.kind === "document") {
+    const doc = docById(source.id);
+    return { label: `${doc.titre} (${doc.date})`, html: highlightExcerpt(doc) };
+  }
+  const ev = sejour().parcours.find(e => e.id === source.id);
+  return { label: `${ev.titre} (${ev.date})`, html: ev.detail };
+}
+
+function addManualCode(code, libelle, type) {
+  sejour().codesValides.push({
+    id: "manual" + (manualCodeCounter++), code, libelle, type,
+    notePar: "Vous", date: new Date().toISOString().slice(0,10), removed: false, manuel: true
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* Chatbot — prototype : recherche par mots-clés dans le séjour ouvert,
+   pas un vrai LLM. Sert à valider le principe d'une réponse contextuelle
+   citant ses sources (documents/actes) plutôt que le mécanisme d'IA lui-même. */
+/* ------------------------------------------------------------------ */
+const CHAT_STOPWORDS = new Set(["le","la","les","de","des","du","un","une","est","a","et","pour","que","qui","quoi","pourquoi","comment","dans","ce","cette","quel","quelle","quels","quelles","avec","sur","au","aux","il","elle","été","patient","patiente","y","a-t-il","a-t-elle"]);
+
+function answerChat(query) {
+  const s = sejour();
+  const words = query.toLowerCase().replace(/[?.,!]/g, "").split(/\s+/).filter(w => w.length > 2 && !CHAT_STOPWORDS.has(w));
+  const candidates = [];
+  s.documents.forEach(d => candidates.push({ kind: "document", id: d.id, label: d.titre, text: (d.titre + " " + (d.fullText || d.excerpt)).toLowerCase() }));
+  s.parcours.forEach(e => candidates.push({ kind: "parcours", id: e.id, label: e.titre, text: (e.titre + " " + e.detail).toLowerCase() }));
+  s.medicaments.forEach(m => candidates.push({ kind: "medicament", id: m.id, label: m.nom, text: (m.nom + " " + m.indication).toLowerCase() }));
+
+  const scored = candidates
+    .map(c => ({ ...c, score: words.reduce((acc, w) => acc + (c.text.includes(w) ? 1 : 0), 0) }))
+    .filter(c => c.score > 0)
+    .sort((a, b) => b.score - a.score);
+
+  if (scored.length === 0) {
+    return { text: `Je n'ai rien trouvé de précis dans ce séjour pour « ${query} ». Essayez un autre terme (un symptôme, un examen, un traitement…).`, sources: [] };
+  }
+  const top = scored.slice(0, 3);
+  return { text: `D'après ce séjour, voici ce qui semble le plus pertinent pour « ${query} » :`, sources: top };
+}
+
+/* ------------------------------------------------------------------ */
+/* Recherche patient + recherche de contenu (documents/actes/traitements) */
+/* ------------------------------------------------------------------ */
+function matchingPatients() {
+  const q = searchState.query.trim().toLowerCase();
+  const list = Object.values(PATIENTS);
+  if (!q) return list;
+  return list.filter(p => {
+    const main = p.sejours[p.sejourOrder[0]];
+    return p.identity.id.toLowerCase().includes(q) || main.service.toLowerCase().includes(q) || main.motif.toLowerCase().includes(q);
+  });
+}
+
+function renderSearchDropdown() {
+  const matches = matchingPatients();
+  if (matches.length === 0) return `<div class="search-dropdown"><div class="search-empty">Aucun patient trouvé</div></div>`;
+  return `<div class="search-dropdown">
+    ${matches.map(p => {
+      const main = p.sejours[p.sejourOrder[0]];
+      return `<div class="search-result ${p.identity.id===currentPatientId?'current':''}" data-action="select-patient" data-id="${p.identity.id}">
+        <span class="sr-avatar" style="background:${SERVICE_COLOR[main.service]||'#64748b'}">${p.identity.id.slice(-2)}</span>
+        <div><div class="sr-title">${p.identity.id} — ${main.service}</div><div class="sr-meta">${p.identity.sexe} · ${p.identity.age} ans · ${main.motif}</div></div>
+      </div>`;
+    }).join("")}
+  </div>`;
+}
+
+function searchableItems(scope) {
+  const p = patient();
+  const sejourIds = scope === "patient" ? p.sejourOrder : [currentSejourId];
+  const items = [];
+  sejourIds.forEach(sid => {
+    const s = p.sejours[sid];
+    s.parcours.forEach(e => items.push({ sejourId: sid, kind: "parcours", id: e.id, label: e.titre, sub: e.detail, date: e.date }));
+    s.documents.forEach(d => items.push({ sejourId: sid, kind: "document", id: d.id, label: d.titre, sub: d.excerpt, date: d.date }));
+    s.medicaments.forEach(m => items.push({ sejourId: sid, kind: "medicament", id: m.id, label: m.nom, sub: `${m.dose} · ${m.indication}`, date: m.debut }));
+  });
+  return items;
+}
+
+function contentSearchMatches() {
+  const q = contentSearch.query.trim().toLowerCase();
+  if (!q) return [];
+  return searchableItems(contentSearch.scope).filter(it =>
+    it.label.toLowerCase().includes(q) || (it.sub && it.sub.toLowerCase().includes(q))
+  ).slice(0, 12);
+}
+
+function renderContentSearchDropdown() {
+  if (!contentSearch.query.trim()) return "";
+  const matches = contentSearchMatches();
+  if (matches.length === 0) return `<div class="search-dropdown"><div class="search-empty">Aucun résultat</div></div>`;
+  return `<div class="search-dropdown">
+    ${matches.map(it => {
+      const crossSejour = contentSearch.scope === "patient" && it.sejourId !== currentSejourId;
+      const sejTag = crossSejour ? ` <span class="sr-meta">(${patient().sejours[it.sejourId].service}, ${formatDateFr(it.date)})</span>` : "";
+      return `<div class="search-result" data-action="goto-content-result" data-sejour="${it.sejourId}" data-kind="${it.kind}" data-id="${it.id}">
+        <span class="sr-avatar" style="background:${KIND_COLOR[it.kind]}">${KIND_ICON[it.kind]}</span>
+        <div><div class="sr-title">${it.label}${sejTag}</div><div class="sr-meta">${(it.sub||"").slice(0,80)}</div></div>
+      </div>`;
+    }).join("")}
+  </div>`;
+}
+
+function renderContentSearchWidget() {
+  return `<div class="content-search-wrap">
+    <span class="icon">📄</span>
+    <input type="text" id="content-search-input" placeholder="Chercher un document, un acte, un traitement…" value="${contentSearch.query}" autocomplete="off">
+    <div class="scope-toggle">
+      <button class="scope-btn ${contentSearch.scope==='sejour'?'active':''}" data-action="set-search-scope" data-scope="sejour">Ce séjour</button>
+      <button class="scope-btn ${contentSearch.scope==='patient'?'active':''}" data-action="set-search-scope" data-scope="patient">Tout le dossier</button>
+    </div>
+    ${contentSearch.open ? renderContentSearchDropdown() : ""}
+  </div>`;
+}
+
+/* ------------------------------------------------------------------ */
+/* Barre supérieure : recherches + navigation patient, bandeau séjours   */
+/* ------------------------------------------------------------------ */
+function renderTopBar() {
+  const p = patient();
+  const s = sejour();
+  const grad = SERVICE_GRADIENT[s.service] || "linear-gradient(135deg,#475569,#1c2b36)";
+  const accent = SERVICE_COLOR[s.service] || "#64748b";
+  return `
+    <div class="topbar" style="background:${grad}">
+      <div class="topbar-row">
+        ${renderContentSearchWidget()}
+        <div class="topbar-right">
+          <div class="patient-nav">
+            <button class="patient-nav-btn" data-action="prev-patient" title="Patient précédent">◀</button>
+            <div class="topbar-patient">
+              <span class="tp-avatar">${p.identity.id.slice(-2)}</span>
+              <div>
+                <div class="tp-id">${p.identity.id} <span class="tp-meta">${p.identity.sexe} · ${p.identity.age} ans</span></div>
+                <div class="tp-motif">${s.service} <span class="tp-meta">· ${s.motif}</span></div>
+              </div>
+            </div>
+            <button class="patient-nav-btn" data-action="next-patient" title="Patient suivant">▶</button>
+          </div>
+          <div class="patient-search-inline">
+            <span class="psi-dot" style="background:${accent}" title="Couleur du service actuel"></span>
+            <input type="text" id="patient-search-input" placeholder="Autre patient (identifiant, service, motif…)" value="${searchState.query}" autocomplete="off">
+            ${searchState.open ? renderSearchDropdown() : ""}
+          </div>
+        </div>
+      </div>
+    </div>`;
+}
+
+function renderSejoursBar() {
+  const p = patient();
+  return `<div class="sejours-bar">
+    ${p.sejourOrder.map(sid => {
+      const sj = p.sejours[sid];
+      const active = sid === currentSejourId;
+      return `<div class="sejour-card ${active?'active':''}" data-action="select-sejour" data-id="${sid}">
+        <div class="sc-id">${sj.idSejour}</div>
+        <div class="sc-date">${formatDateFr(sj.entree)} → ${formatDateFr(sj.sortie)}</div>
+        <div class="sc-service" style="color:${SERVICE_COLOR[sj.service]||'#475569'}">${sj.service}</div>
+        <div class="sc-motif">${sj.motif}</div>
+      </div>`;
+    }).join("")}
+  </div>`;
+}
+
+/* ------------------------------------------------------------------ */
+/* Chemin de parcours en "cases"                                        */
+/* ------------------------------------------------------------------ */
+function renderParcoursPathH() {
+  const items = sejour().parcours;
+  return `<div class="path-h">
+    ${items.map((e,i) => {
+      const meta = TYPE_META[e.type];
+      const arrow = i>0 ? `<div class="path-arrow-h">→</div>` : "";
+      return `${arrow}<div class="path-box ${isActive('parcours',e.id)?'flash-highlight':''}" style="background:${meta.color}" data-action="goto-source" data-kind="parcours" data-id="${e.id}" data-anchor="${e.id}">
+        <div class="pb-icon">${meta.icon}</div>
+        <div class="pb-title">${e.titre}</div>
+        <div class="pb-date">${e.date} · ${e.heure}</div>
+      </div>`;
+    }).join("")}
+  </div>`;
+}
+
+/* ------------------------------------------------------------------ */
+/* Contenu des onglets — vraies vues détaillées (Résumé / Parcours /
+   Documents / Biologie / Médicaments)                                 */
+/* ------------------------------------------------------------------ */
+function renderMedicamentsList() {
+  const meds = sejour().medicaments;
+  if (meds.length === 0) return `<p style="color:var(--muted);font-size:12.5px">Aucun traitement enregistré pour ce séjour.</p>`;
+  return meds.map(m => `<div class="doc-card ${isActive('medicament',m.id)?'flash-highlight':''}" data-anchor="${m.id}">
+    <div class="doc-title">${m.nom} <span style="font-weight:400;color:var(--muted);font-size:12px">${m.dose} · ${m.voie} · ${m.frequence}</span></div>
+    <div class="doc-meta">${statusDot(m.statut === 'en cours' ? 'good' : 'warn')} ${m.statut === 'en cours' ? 'En cours' : 'Arrêté'} · depuis le ${formatDateFr(m.debut)}${m.fin ? ' → ' + formatDateFr(m.fin) : ''}</div>
+    <div class="doc-excerpt">Indication : ${m.indication} · Prescripteur : ${m.prescripteur}</div>
+  </div>`).join("");
+}
+
+function renderTabPanel(tab) {
+  const p = patient();
+  const s = sejour();
+  if (tab === "resume") {
+    const lastB = s.biologie[s.biologie.length-1];
+    const lastC = s.constantes[s.constantes.length-1];
+    return `<div class="tab-panel">
+      <div class="resume-grid">
+        <div><span class="rg-label">Motif d'admission</span><div class="rg-value">${s.motif}</div></div>
+        <div><span class="rg-label">Service</span><div class="rg-value">${s.service}</div></div>
+        <div><span class="rg-label">Praticien référent</span><div class="rg-value">${s.praticien}</div></div>
+        <div><span class="rg-label">Séjour</span><div class="rg-value">${formatDateFr(s.entree)} → ${formatDateFr(s.sortie)} (${daysBetween(s.entree,s.sortie)} j)</div></div>
+        <div><span class="rg-label">Patient</span><div class="rg-value">${p.identity.sexe} · ${p.identity.age} ans · ${p.identity.id}</div></div>
+        <div><span class="rg-label">Dossier</span><div class="rg-value">${s.documents.length} document(s) · ${s.medicaments.length} traitement(s) · ${s.codesValides.filter(v=>!v.removed).length} code(s) validé(s)</div></div>
+      </div>
+      <h4 style="margin:16px 0 8px">Constantes &amp; biologie (dernier relevé)</h4>
+      <div class="marker-row">${statusDot(vitalStatus('fc', lastC.fc))} FC ${lastC.fc} bpm</div>
+      <div class="marker-row">${statusDot(vitalStatus('ta', lastC.ta))} TA ${lastC.ta} mmHg</div>
+      <div class="marker-row">${statusDot(vitalStatus('spo2', lastC.spo2))} SpO2 ${lastC.spo2}</div>
+      <div class="marker-row">${statusDot(bioStatus('ntprobnp', lastB.ntprobnp))} NT-proBNP ${lastB.ntprobnp}</div>
+      <div class="marker-row">${statusDot(bioStatus('dfg', lastB.dfg))} DFG ${lastB.dfg}</div>
+      <div class="marker-row">${statusDot(bioStatus('crp', lastB.crp))} CRP ${lastB.crp}</div>
+      <p style="color:var(--muted);margin-top:10px">Identifiant d'étude ${p.identity.id} — dossier de recherche anonymisé.</p>
+    </div>`;
+  }
+  if (tab === "parcours") {
+    return `<div class="tab-panel">
+      ${renderParcoursPathH()}
+      <table class="datatable" style="margin-top:14px">
+        <tr><th>Date</th><th>Type</th><th>Évènement</th><th>Lieu</th><th>Acteur</th><th>Détail</th></tr>
+        ${s.parcours.map(e => `<tr><td>${e.date} ${e.heure}</td><td>${e.type}</td><td>${e.titre}</td><td>${e.lieu}</td><td>${e.acteur}</td><td style="color:var(--muted);white-space:normal">${e.detail}</td></tr>`).join("")}
+      </table>
+    </div>`;
+  }
+  if (tab === "documents") {
+    return `<div class="tab-panel">
+      ${s.documents.map(d => `
+        <div class="doc-card ${isActive('document',d.id)?'flash-highlight':''}" data-anchor="${d.id}">
+          <div class="doc-title">${d.titre}</div>
+          <div class="doc-meta">${d.type} · ${d.auteur} · ${formatDateFr(d.date)}</div>
+          <div class="doc-excerpt">${highlightFullText(d)}</div>
+        </div>`).join("")}
+    </div>`;
+  }
+  if (tab === "biologie") {
+    return `<div class="tab-panel">
+      <h4 style="margin-bottom:8px">Constantes</h4>
+      <table class="datatable">
+        <tr><th>Date</th><th>FC</th><th>TA</th><th>SpO2</th><th>Temp.</th><th>Poids</th></tr>
+        ${s.constantes.map(c => `<tr>
+          <td>${c.date}</td>
+          <td>${statusDot(vitalStatus('fc',c.fc))} ${c.fc}</td>
+          <td>${statusDot(vitalStatus('ta',c.ta))} ${c.ta}</td>
+          <td>${statusDot(vitalStatus('spo2',c.spo2))} ${c.spo2}</td>
+          <td>${c.temp}</td><td>${c.poids}</td>
+        </tr>`).join("")}
+      </table>
+      <h4 style="margin:16px 0 8px">Biologie</h4>
+      <table class="datatable">
+        <tr><th>Date</th><th>NT-proBNP</th><th>Créat.</th><th>DFG</th><th>CRP</th><th>K+</th><th>Hb</th><th>Leuco</th><th>Na+</th><th>Glycémie</th></tr>
+        ${s.biologie.map(b => `<tr>
+          <td>${b.date}</td>
+          <td>${statusDot(bioStatus('ntprobnp',b.ntprobnp))} ${b.ntprobnp}</td>
+          <td>${statusDot(bioStatus('creat',b.creat))} ${b.creat}</td>
+          <td>${statusDot(bioStatus('dfg',b.dfg))} ${b.dfg}</td>
+          <td>${statusDot(bioStatus('crp',b.crp))} ${b.crp}</td>
+          <td>${statusDot(bioStatus('k',b.k))} ${b.k}</td>
+          <td>${b.hb}</td><td>${b.leuco}</td><td>${b.na}</td><td>${b.glycemie}</td>
+        </tr>`).join("")}
+      </table>
+    </div>`;
+  }
+  if (tab === "medicaments") {
+    return `<div class="tab-panel">${renderMedicamentsList()}</div>`;
+  }
+  return "";
+}
+
+/* ------------------------------------------------------------------ */
+/* Panneau de codage — brique commune, scopée au séjour ouvert          */
+/* ------------------------------------------------------------------ */
+function renderSuggestionCard(s) {
+  if (s.status !== "pending") {
+    return `<div class="suggestion-card" style="opacity:.55">
+      <div class="row1"><span class="code-line">${s.code}</span>
+      <span style="font-size:12px">${s.status === "validé" ? "✅ Validé" : "❌ Rejeté"}</span></div>
+      <div class="lib">${s.libelle}</div>
+      <button class="btn btn-ghost" data-action="undo-suggestion" data-id="${s.id}">Annuler</button>
+    </div>`;
+  }
+  if (panelState.editingSuggestionId === s.id) {
+    return `<div class="suggestion-card">
+      <div class="add-code-row">
+        <input class="mini-input" id="edit-code-${s.id}" value="${s.code}">
+        <input class="mini-input" id="edit-lib-${s.id}" value="${s.libelle}" style="flex:2">
+      </div>
+      <div class="actions-row">
+        <button class="btn btn-primary" data-action="save-suggestion-edit" data-id="${s.id}">Enregistrer &amp; valider</button>
+        <button class="btn" data-action="cancel-edit-suggestion" data-id="${s.id}">Annuler</button>
+      </div>
+    </div>`;
+  }
+  const src = sourceInfo(s.source);
+  return `<div class="suggestion-card">
+    <div class="row1">
+      <span class="code-line">${s.code}</span>
+      <span class="confidence-badge ${confClass(s.confiance)}">${s.confiance}%</span>
+    </div>
+    <div class="lib">${s.libelle} <span style="color:var(--muted);font-size:11px">· ${s.type}</span></div>
+    <button class="source-link" data-action="goto-source" data-kind="${s.source.kind}" data-id="${s.source.id}">📎 ${src.label}</button>
+    <div class="justification-box">${src.html}</div>
+    <div style="font-size:11.5px;color:var(--muted)">${s.justification}</div>
+    <div class="actions-row">
+      <button class="btn btn-primary" data-action="validate-suggestion" data-id="${s.id}">Valider</button>
+      <button class="btn" data-action="edit-suggestion" data-id="${s.id}">Modifier</button>
+      <button class="btn btn-danger" data-action="reject-suggestion" data-id="${s.id}">Rejeter</button>
+    </div>
+  </div>`;
+}
+
+function renderValidatedRow(v) {
+  if (panelState.editingValidatedId === v.id) {
+    return `<div class="validated-row">
+      <input class="mini-input" id="edit-vcode-${v.id}" value="${v.code}" style="width:90px">
+      <input class="mini-input" id="edit-vlib-${v.id}" value="${v.libelle}" style="flex:1;margin:0 6px">
+      <button class="btn btn-primary" data-action="save-validated-edit" data-id="${v.id}">OK</button>
+    </div>`;
+  }
+  return `<div class="validated-row ${v.removed ? 'removed-row' : ''}">
+    <div>
+      <span class="code-chip type-${v.type}"><span class="code">${v.code}</span></span>
+      <div class="lib">${v.libelle}</div>
+    </div>
+    ${!v.removed ? `
+      <div>
+        <button class="btn-ghost" data-action="edit-validated" data-id="${v.id}" title="Modifier">✎</button>
+        <button class="btn-ghost" data-action="remove-validated" data-id="${v.id}" title="Retirer">🗑</button>
+      </div>` : `<button class="btn-ghost" data-action="restore-validated" data-id="${v.id}">Annuler</button>`}
+  </div>`;
+}
+
+function renderAddCodeForm() {
+  if (!addCodeFormOpen) {
+    return `<button class="add-code-trigger" data-action="open-add-code">+ Ajouter un code</button>`;
+  }
+  return `<div class="add-code-form">
+    <input class="mini-input" id="side-new-code" placeholder="Code (ex: R07.4)">
+    <input class="mini-input" id="side-new-lib" placeholder="Libellé">
+    <div class="actions-row">
+      <button class="btn btn-primary" data-action="add-manual-code">Ajouter</button>
+      <button class="btn" data-action="close-add-code">Annuler</button>
+    </div>
+  </div>`;
+}
+
+function renderCodagePanel() {
+  return `
+    <section>
+      <h3>Codes validés (${sejour().codesValides.filter(v=>!v.removed).length})</h3>
+      ${sejour().codesValides.map(renderValidatedRow).join("")}
+      ${renderAddCodeForm()}
+    </section>
+    <section>
+      <h3>Suggestions IA (${sejour().suggestions.filter(s=>s.status==='pending').length} en attente)</h3>
+      ${sejour().suggestions.map(renderSuggestionCard).join("") || `<p style="color:var(--muted);font-size:12.5px">Aucune suggestion pour ce séjour.</p>`}
+    </section>`;
+}
+
+function renderChatPanel() {
+  return `<div class="chat-panel">
+    <p style="color:var(--muted);font-size:11px;margin-bottom:8px">Prototype — recherche par mots-clés dans le séjour ouvert, réponses avec sources cliquables.</p>
+    <div class="chat-messages" id="chat-messages">
+      ${chatMessages.map(m => `<div class="chat-msg ${m.from}">
+        ${m.text}
+        ${m.sources && m.sources.length ? `<div class="chat-sources">${m.sources.map(src => `<button class="chat-source-chip" data-action="goto-source" data-kind="${src.kind}" data-id="${src.id}">📎 ${src.label}</button>`).join("")}</div>` : ""}
+      </div>`).join("")}
+    </div>
+    <div class="chat-input-row">
+      <input type="text" id="chat-input" placeholder="Poser une question sur ce dossier…" value="${chatDraft}" autocomplete="off">
+      <button class="btn btn-primary" data-action="send-chat">Envoyer</button>
+    </div>
+  </div>`;
+}
+
+function renderSidePanelTabs() {
+  return `<div class="side-tabs">
+    <button class="side-tab ${sidePanelTab==='codage'?'active':''}" data-action="set-side-tab" data-tab="codage">🩺 Codage</button>
+    <button class="side-tab ${sidePanelTab==='chatbot'?'active':''}" data-action="set-side-tab" data-tab="chatbot">💬 Chatbot</button>
+  </div>`;
+}
+
+function renderRightPanel() {
+  return `${renderSidePanelTabs()}${sidePanelTab === "codage" ? renderCodagePanel() : renderChatPanel()}`;
+}
+
+/* ------------------------------------------------------------------ */
+/* Tableau de bord modulaire (bento) + rail de navigation                */
+/* ------------------------------------------------------------------ */
+function renderBentoTile(key, title, contentHtml, extraClass) {
+  const expanded = bentoExpanded === key;
+  return `<div class="bento-tile ${expanded?'expanded':''} ${extraClass||''}">
+    <div class="bento-head" data-action="toggle-bento" data-key="${key}">
+      <span>${title}</span><span class="bento-toggle">${expanded ? '⤢ Réduire' : '⤢ Agrandir'}</span>
+    </div>
+    <div class="bento-body">${contentHtml}</div>
+  </div>`;
+}
+
+function renderBentoRail() {
+  const items = [
+    ["overview", "🗂️", "Vue d'ensemble"],
+    ["resume", "📋", "Résumé"],
+    ["parcours", "🧭", "Parcours"],
+    ["documents", "📄", "Documents"],
+    ["biologie", "🧪", "Biologie"],
+    ["medicaments", "💊", "Médic."]
+  ];
+  return `<div class="nav-rail">
+    ${items.map(([key,icon,label]) => {
+      const active = key === "overview" ? bentoExpanded === null : bentoExpanded === key;
+      return `<div class="rail-item ${active?'active':''}" data-action="select-bento" data-key="${key}" title="${label}">
+        <span class="ri-icon">${icon}</span><span class="ri-label">${label}</span>
+      </div>`;
+    }).join("")}
+  </div>`;
+}
+
+function renderVariantI() {
+  return `
+    <div class="A-layout">
+      <div class="A-main H-main">
+        ${renderBentoRail()}
+        <div class="H-content">
+          <div class="bento-grid ${bentoExpanded?'has-expanded':''}">
+            ${renderBentoTile("resume", "📋 Résumé", renderTabPanel("resume"), "span-2")}
+            ${renderBentoTile("parcours", "🧭 Parcours", renderTabPanel("parcours"), "span-2")}
+            ${renderBentoTile("documents", "📄 Documents", renderTabPanel("documents"))}
+            ${renderBentoTile("biologie", "🧪 Biologie & constantes", renderTabPanel("biologie"))}
+            ${renderBentoTile("medicaments", "💊 Médicaments", renderTabPanel("medicaments"))}
+          </div>
+        </div>
+      </div>
+      <div class="A-side">${renderRightPanel()}</div>
+    </div>`;
+}
+
+/* ------------------------------------------------------------------ */
+/* Navigation patient / séjour                                          */
+/* ------------------------------------------------------------------ */
+function resetTransientState() {
+  activeHighlight = { kind: null, id: null };
+  panelState = { editingValidatedId: null, editingSuggestionId: null };
+  bentoExpanded = null;
+  contentSearch = { query: "", open: false, scope: "sejour" };
+  sidePanelTab = "codage";
+  addCodeFormOpen = false;
+  chatDraft = "";
+  chatMessages = initialChatMessages();
+}
+function switchPatient(id) {
+  currentPatientId = id;
+  currentSejourId = PATIENTS[id].sejourOrder[0];
+  searchState = { query: "", open: false };
+  resetTransientState();
+  render();
+}
+function cyclePatient(dir) {
+  const ids = Object.keys(PATIENTS);
+  const idx = ids.indexOf(currentPatientId);
+  switchPatient(ids[(idx + dir + ids.length) % ids.length]);
+}
+
+/* ------------------------------------------------------------------ */
+/* Render dispatch                                                      */
+/* ------------------------------------------------------------------ */
+function render() {
+  document.getElementById("app").innerHTML = renderTopBar() + renderSejoursBar() + renderVariantI();
+}
+
+/* ------------------------------------------------------------------ */
+/* Événements                                                           */
+/* ------------------------------------------------------------------ */
+document.addEventListener("click", (ev) => {
+  const el = ev.target.closest("[data-action]");
+  if (!el) { return; }
+  const action = el.dataset.action;
+  const id = el.dataset.id;
+
+  if (action === "prev-patient") return cyclePatient(-1);
+  if (action === "next-patient") return cyclePatient(1);
+  if (action === "select-patient") return switchPatient(id);
+
+  if (action === "select-sejour") {
+    currentSejourId = id;
+    resetTransientState();
+    return render();
+  }
+
+  if (action === "toggle-bento") {
+    const key = el.dataset.key;
+    bentoExpanded = bentoExpanded === key ? null : key;
+    return render();
+  }
+  if (action === "select-bento") {
+    bentoExpanded = el.dataset.key === "overview" ? null : el.dataset.key;
+    return render();
+  }
+
+  if (action === "set-search-scope") {
+    contentSearch.scope = el.dataset.scope;
+    render();
+    const inp = document.getElementById("content-search-input");
+    if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+    return;
+  }
+
+  if (action === "goto-content-result") {
+    const sid = el.dataset.sejour;
+    const kind = el.dataset.kind;
+    const rid = el.dataset.id;
+    if (sid !== currentSejourId) currentSejourId = sid;
+    const keptScope = contentSearch.scope;
+    contentSearch = { query: "", open: false, scope: keptScope };
+    activeHighlight = { kind, id: rid };
+    bentoExpanded = kind === "medicament" ? "medicaments" : (kind === "document" ? "documents" : "parcours");
+    render();
+    requestAnimationFrame(() => {
+      const t = document.querySelector(`[data-anchor="${rid}"]`);
+      if (t) t.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+    return;
+  }
+
+  const suggestion = () => sejour().suggestions.find(s => s.id === id);
+  if (action === "validate-suggestion") { suggestion().status = "validé"; return render(); }
+  if (action === "reject-suggestion") { suggestion().status = "rejeté"; return render(); }
+  if (action === "undo-suggestion") { suggestion().status = "pending"; return render(); }
+  if (action === "edit-suggestion") { panelState.editingSuggestionId = id; return render(); }
+  if (action === "cancel-edit-suggestion") { panelState.editingSuggestionId = null; return render(); }
+  if (action === "save-suggestion-edit") {
+    const s = suggestion();
+    s.code = document.getElementById(`edit-code-${id}`).value;
+    s.libelle = document.getElementById(`edit-lib-${id}`).value;
+    s.status = "validé"; s.amended = true;
+    panelState.editingSuggestionId = null;
+    return render();
+  }
+
+  const validated = () => sejour().codesValides.find(v => v.id === id);
+  if (action === "edit-validated") { panelState.editingValidatedId = id; return render(); }
+  if (action === "save-validated-edit") {
+    const v = validated();
+    v.code = document.getElementById(`edit-vcode-${id}`).value;
+    v.libelle = document.getElementById(`edit-vlib-${id}`).value;
+    panelState.editingValidatedId = null;
+    return render();
+  }
+  if (action === "remove-validated") { validated().removed = true; return render(); }
+  if (action === "restore-validated") { validated().removed = false; return render(); }
+  if (action === "open-add-code") { addCodeFormOpen = true; return render(); }
+  if (action === "close-add-code") { addCodeFormOpen = false; return render(); }
+  if (action === "add-manual-code") {
+    const codeInput = document.getElementById("side-new-code");
+    const libInput = document.getElementById("side-new-lib");
+    if (codeInput.value.trim()) {
+      addManualCode(codeInput.value.trim(), libInput.value.trim() || "(sans libellé)", "CIM-10");
+    }
+    addCodeFormOpen = false;
+    return render();
+  }
+
+  if (action === "set-side-tab") { sidePanelTab = el.dataset.tab; return render(); }
+
+  if (action === "send-chat") {
+    const text = chatDraft.trim();
+    if (!text) return;
+    chatMessages.push({ from: "user", text });
+    const reply = answerChat(text);
+    chatMessages.push({ from: "agent", text: reply.text, sources: reply.sources });
+    chatDraft = "";
+    render();
+    const list = document.getElementById("chat-messages");
+    if (list) list.scrollTop = list.scrollHeight;
+    const inp = document.getElementById("chat-input");
+    if (inp) inp.focus();
+    return;
+  }
+
+  if (action === "goto-source") {
+    activeHighlight = { kind: el.dataset.kind, id: el.dataset.id };
+    bentoExpanded = activeHighlight.kind === "document" ? "documents" : "parcours";
+    render();
+    requestAnimationFrame(() => {
+      const t = document.querySelector(`[data-anchor="${activeHighlight.id}"]`);
+      if (t) t.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+    return;
+  }
+});
+
+document.addEventListener("click", (ev) => {
+  if (searchState.open && !ev.target.closest(".patient-search-inline")) { searchState.open = false; render(); }
+  if (contentSearch.open && !ev.target.closest(".content-search-wrap")) { contentSearch.open = false; render(); }
+});
+
+document.addEventListener("focusin", (ev) => {
+  if (ev.target && ev.target.id === "patient-search-input" && !searchState.open) {
+    searchState.open = true; render();
+    const inp = document.getElementById("patient-search-input");
+    if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+  }
+  if (ev.target && ev.target.id === "content-search-input" && !contentSearch.open) {
+    contentSearch.open = true; render();
+    const inp = document.getElementById("content-search-input");
+    if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+  }
+});
+
+document.addEventListener("input", (ev) => {
+  if (ev.target && ev.target.id === "patient-search-input") {
+    searchState.query = ev.target.value; searchState.open = true; render();
+    const inp = document.getElementById("patient-search-input");
+    if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+  }
+  if (ev.target && ev.target.id === "content-search-input") {
+    contentSearch.query = ev.target.value; contentSearch.open = true; render();
+    const inp = document.getElementById("content-search-input");
+    if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+  }
+  if (ev.target && ev.target.id === "chat-input") {
+    chatDraft = ev.target.value;
+  }
+});
+
+document.addEventListener("keydown", (ev) => {
+  if (ev.target && ev.target.id === "chat-input" && ev.key === "Enter") {
+    ev.preventDefault();
+    const sendBtn = document.querySelector('[data-action="send-chat"]');
+    if (sendBtn) sendBtn.click();
+  }
+});
+
+render();
+</script>

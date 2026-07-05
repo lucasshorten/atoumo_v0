@@ -1,0 +1,26 @@
+<div class="tab-panel">
+  <div class="resume-grid">
+    <div><div class="rg-label">Identifiant séjour</div><div class="rg-value">{{ sejour.id_sejour }}</div></div>
+    <div><div class="rg-label">Spécialité</div><div class="rg-value">{{ sejour.specialite|title }}</div></div>
+    <div><div class="rg-label">Entrée</div><div class="rg-value">{{ sejour.date_entree|date:"d/m/Y H:i" }}</div></div>
+    <div><div class="rg-label">Sortie</div><div class="rg-value">{{ sejour.date_sortie|date:"d/m/Y H:i"|default:"en cours" }}</div></div>
+    <div><div class="rg-label">Patient</div><div class="rg-value">{{ patient.id_patient }} · {{ patient.sexe }} · {{ patient.age }} ans</div></div>
+    <div><div class="rg-label">Documents</div><div class="rg-value">{{ documents|length }}</div></div>
+    <div><div class="rg-label">Traitements</div><div class="rg-value">{{ medicaments|length }}</div></div>
+    <div><div class="rg-label">Codes validés</div><div class="rg-value">{{ validated|length }}</div></div>
+  </div>
+
+  <h4 style="margin:14px 0 6px;font-size:12.5px;color:var(--muted);text-transform:uppercase;">Dernières constantes</h4>
+  {% for c in constantes|slice:"-5:" %}
+    <div class="marker-row"><span class="marker-dot" style="background: var(--accent);"></span>{{ c.type_constante|title }} : {{ c.valeur }} {{ c.unite }} <span class="sr-meta">({{ c.date|date:"d/m/Y H:i" }})</span></div>
+  {% empty %}
+    <p class="sr-meta">Aucune constante enregistrée.</p>
+  {% endfor %}
+
+  <h4 style="margin:14px 0 6px;font-size:12.5px;color:var(--muted);text-transform:uppercase;">Dernière biologie</h4>
+  {% for b in biologie|slice:"-5:" %}
+    <div class="marker-row"><span class="marker-dot" style="background: var(--accent);"></span>{{ b.libelle_analyse }} : {{ b.valeur_numerique|default:b.valeur_texte }} {{ b.unite }} <span class="sr-meta">({{ b.date_prelevement|date:"d/m/Y" }})</span></div>
+  {% empty %}
+    <p class="sr-meta">Aucun résultat de biologie.</p>
+  {% endfor %}
+</div>
